@@ -387,7 +387,7 @@ export function AdminPanel({
       </div>
 
       {/* KPI Row */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {[
           { label: isFr ? 'Total des comptes' : 'إجمالي الحسابات', value: counts.total, accent: 'text-slate-900 dark:text-slate-100' },
           { label: isFr ? 'En attente' : 'بانتظار التفعيل', value: counts.pending, accent: 'text-amber-700 dark:text-amber-400' },
@@ -396,18 +396,18 @@ export function AdminPanel({
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-xl border border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-[#0f1724]"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-3 sm:px-5 sm:py-4 dark:border-slate-800 dark:bg-[#0f1724]"
           >
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-medium text-slate-500 sm:text-xs dark:text-slate-400">
               {kpi.label}
             </div>
-            <div className={`code-ltr mt-1 text-3xl font-bold ${kpi.accent}`}>{kpi.value}</div>
+            <div className={`code-ltr mt-1 text-2xl font-bold sm:text-3xl ${kpi.accent}`}>{kpi.value}</div>
           </div>
         ))}
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-200/75 p-1 dark:bg-slate-800/80">
+      <div className="no-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-200/75 p-1 sm:inline-flex dark:bg-slate-800/80">
         {[
           {
             id: 'users' as AdminTab,
@@ -449,7 +449,7 @@ export function AdminPanel({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
                 activeTab === tab.id
                   ? 'bg-white text-[#0b63ce] shadow-sm dark:bg-[#0f1724] dark:text-blue-400'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -495,10 +495,150 @@ export function AdminPanel({
                   : 'لا يوجد حسابات ضمن هذا التصنيف حالياً.'}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-                    <tr>
+              <>
+                {/* Mobile User Cards */}
+                <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
+                  {filteredUsers.map((u) => {
+                    const st = statusMeta(u.status);
+                    const isSelf = u.uid === currentAdminUid;
+                    const isBusy = busyUid === u.uid;
+
+                    return (
+                      <div key={u.uid} className="space-y-3 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-slate-100">
+                              {u.username}
+                              {isSelf && (
+                                <span className={`text-xs font-normal text-slate-400 ${isFr ? 'ml-1.5' : 'mr-1.5'}`}>
+                                  {isFr ? '(vous)' : '(أنت)'}
+                                </span>
+                              )}
+                            </div>
+                            <div className={`code-ltr truncate text-xs text-slate-500 dark:text-slate-400 ${isFr ? 'text-left' : 'text-right'}`}>
+                              {u.email}
+                            </div>
+                          </div>
+                          <span className={`shrink-0 text-xs font-bold ${st.cls}`}>{st.text}</span>
+                        </div>
+
+                        {!isSelf && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              disabled={isBusy}
+                              value={u.role}
+                              onChange={(e) =>
+                                runUserAction(u.uid, () =>
+                                  onUpdateUserRole(u.uid, e.target.value as UserRole)
+                                )
+                              }
+                              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              <option value="technician">{isFr ? 'Technicien' : 'فني'}</option>
+                              <option value="admin">{isFr ? 'Admin' : 'أدمن'}</option>
+                            </select>
+
+                            {u.status !== 'active' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  runUserAction(u.uid, () => onUpdateUserStatus(u.uid, 'active'))
+                                }
+                                className="inline-flex h-9 items-center gap-1 rounded-lg bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                              >
+                                <UserCheck className="h-3.5 w-3.5" />
+                                {isFr ? 'Activer' : 'تفعيل'}
+                              </button>
+                            )}
+
+                            {u.status === 'active' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  runUserAction(u.uid, () => onUpdateUserStatus(u.uid, 'suspended'))
+                                }
+                                className="inline-flex h-9 items-center gap-1 rounded-lg border border-amber-300 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/30"
+                              >
+                                <UserX className="h-3.5 w-3.5" />
+                                {isFr ? 'Suspendre' : 'إيقاف'}
+                              </button>
+                            )}
+
+                            {u.status === 'suspended' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  runUserAction(u.uid, () => onUpdateUserStatus(u.uid, 'pending'))
+                                }
+                                className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                              >
+                                <Clock className="h-3.5 w-3.5" />
+                                {isFr ? 'En attente' : 'تعليق'}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => runUserAction(u.uid, () => onDeleteUser(u.uid))}
+                              aria-label={isFr ? 'Supprimer l’utilisateur' : 'حذف حساب المستخدم'}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="text-xs">
+                          {editingNoteUid === u.uid ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                maxLength={300}
+                                value={noteDraft}
+                                onChange={(e) => setNoteDraft(e.target.value)}
+                                className="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                placeholder={isFr ? 'Note...' : 'ملاحظة...'}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void runUserAction(u.uid, () =>
+                                    onUpdateUserNote(u.uid, noteDraft)
+                                  );
+                                  setEditingNoteUid(null);
+                                }}
+                                className="h-9 rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white"
+                              >
+                                {isFr ? 'OK' : 'حفظ'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingNoteUid(u.uid);
+                                setNoteDraft(u.adminNote ?? '');
+                              }}
+                              className="text-start text-slate-500 hover:text-[#0b63ce] dark:text-slate-400"
+                            >
+                              {u.adminNote || (isFr ? 'Ajouter une note...' : 'إضافة ملاحظة...')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-start text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                      <tr>
                       <th className="px-4 py-3 font-semibold">{isFr ? 'Utilisateur / E-mail' : 'المستخدم / البريد'}</th>
                       <th className="px-4 py-3 font-semibold">{isFr ? 'Statut' : 'الحالة'}</th>
                       <th className="px-4 py-3 font-semibold">{isFr ? 'Rôle' : 'الصلاحية'}</th>
@@ -666,7 +806,8 @@ export function AdminPanel({
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1224,50 +1365,95 @@ export function AdminPanel({
                   : 'لم يتم إضافة أكواد مخصصة بعد. جميع الأكواد الأساسية المدمجة متوفرة تلقائياً.'}
               </div>
             ) : (
-              <table className="w-full text-start text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Code' : 'الكود'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Marque' : 'الماركة'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Titre' : 'العنوان'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Gravité' : 'الخطورة'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              <>
+                {/* Mobile Custom Codes Cards */}
+                <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
                   {customCodes.map((c) => (
-                    <tr key={c.id}>
-                      <td className="code-ltr px-4 py-3 font-bold text-[#0b63ce] dark:text-blue-400">
-                        {c.code}
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        <div className="font-medium text-slate-800 dark:text-slate-200">
-                          {getBrandDisplayName(brandMap[c.brandId], lang, c.brandId)}
+                    <div key={c.id} className="flex items-start justify-between gap-3 p-4">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="code-ltr rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm font-bold text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400">
+                            {c.code}
+                          </span>
+                          <span className={`text-[11px] font-semibold ${SEVERITY_META[c.severity].textClass}`}>
+                            {getSeverityLabel(c.severity, lang)}
+                          </span>
                         </div>
-                        {c.series && (
-                          <div className="text-[11px] text-[#0b63ce] dark:text-blue-400">
-                            {c.series}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-medium">{c.title}</td>
-                      <td className={`px-4 py-3 text-xs font-semibold ${SEVERITY_META[c.severity].textClass}`}>
-                        {getSeverityLabel(c.severity, lang)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => onDeleteCustomCode(c.id)}
-                          aria-label={isFr ? 'Supprimer le code personnalisé' : 'حذف الكود المخصص'}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {c.title}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500 dark:text-slate-400">
+                          <span>{getBrandDisplayName(brandMap[c.brandId], lang, c.brandId)}</span>
+                          {c.series && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                {c.series}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCustomCode(c.id)}
+                        aria-label={isFr ? 'Supprimer le code personnalisé' : 'حذف الكود المخصص'}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-start text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">{isFr ? 'Code' : 'الكود'}</th>
+                        <th className="px-4 py-3 font-semibold">{isFr ? 'Marque' : 'الماركة'}</th>
+                        <th className="px-4 py-3 font-semibold">{isFr ? 'Titre' : 'العنوان'}</th>
+                        <th className="px-4 py-3 font-semibold">{isFr ? 'Gravité' : 'الخطورة'}</th>
+                        <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {customCodes.map((c) => (
+                        <tr key={c.id}>
+                          <td className="code-ltr px-4 py-3 font-bold text-[#0b63ce] dark:text-blue-400">
+                            {c.code}
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            <div className="font-medium text-slate-800 dark:text-slate-200">
+                              {getBrandDisplayName(brandMap[c.brandId], lang, c.brandId)}
+                            </div>
+                            {c.series && (
+                              <div className="text-[11px] text-[#0b63ce] dark:text-blue-400">
+                                {c.series}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-medium">{c.title}</td>
+                          <td className={`px-4 py-3 text-xs font-semibold ${SEVERITY_META[c.severity].textClass}`}>
+                            {getSeverityLabel(c.severity, lang)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => onDeleteCustomCode(c.id)}
+                              aria-label={isFr ? 'Supprimer le code personnalisé' : 'حذف الكود المخصص'}
+                              className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1283,52 +1469,96 @@ export function AdminPanel({
                 : 'لا توجد بلاغات صيانة مسجلة من الفنيين حتى الآن.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Date' : 'التاريخ'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Technicien' : 'الفني'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Client / Site' : 'العميل / الموقع'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Code & Diagnostic' : 'الكود والتشخيص'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Statut' : 'الحالة'}</th>
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {allServiceLogs.map((log) => (
-                    <tr key={log.id} className="align-top">
-                      <td className="code-ltr whitespace-nowrap px-4 py-3 text-xs text-slate-500">
-                        {log.date}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#0b63ce] dark:text-blue-400">
-                        {log.ownerUsername}
-                      </td>
-                      <td className="px-4 py-3 font-medium">{log.siteName}</td>
-                      <td className="px-4 py-3">
-                        <span className={`code-ltr font-bold ${isFr ? 'mr-2' : 'ml-2'}`}>
-                          {log.code}
-                        </span>
-                        <span>{log.diagnosis}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold">
-                        {logStatusLabel(log.status)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => onDeleteLog(log.id)}
-                          aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
+            <>
+              {/* Mobile Team Log Cards */}
+              <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
+                {allServiceLogs.map((log) => (
+                  <div key={log.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="code-ltr text-slate-500 dark:text-slate-400">
+                            {log.date}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="font-semibold text-[#0b63ce] dark:text-blue-400">
+                            {log.ownerUsername}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {log.siteName}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteLog(log.id)}
+                        aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                      <span className="code-ltr rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-bold dark:border-slate-700 dark:bg-slate-900">
+                        {log.code}
+                      </span>
+                      <span>{log.diagnosis}</span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      {logStatusLabel(log.status)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-start text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">{isFr ? 'Date' : 'التاريخ'}</th>
+                      <th className="px-4 py-3 font-semibold">{isFr ? 'Technicien' : 'الفني'}</th>
+                      <th className="px-4 py-3 font-semibold">{isFr ? 'Client / Site' : 'العميل / الموقع'}</th>
+                      <th className="px-4 py-3 font-semibold">{isFr ? 'Code & Diagnostic' : 'الكود والتشخيص'}</th>
+                      <th className="px-4 py-3 font-semibold">{isFr ? 'Statut' : 'الحالة'}</th>
+                      <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {allServiceLogs.map((log) => (
+                      <tr key={log.id} className="align-top">
+                        <td className="code-ltr whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                          {log.date}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#0b63ce] dark:text-blue-400">
+                          {log.ownerUsername}
+                        </td>
+                        <td className="px-4 py-3 font-medium">{log.siteName}</td>
+                        <td className="px-4 py-3">
+                          <span className={`code-ltr font-bold ${isFr ? 'mr-2' : 'ml-2'}`}>
+                            {log.code}
+                          </span>
+                          <span>{log.diagnosis}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold">
+                          {logStatusLabel(log.status)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLog(log.id)}
+                            aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
+                            className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}

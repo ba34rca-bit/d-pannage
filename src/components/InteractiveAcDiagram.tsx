@@ -114,10 +114,10 @@ export function InteractiveAcDiagram({
                     style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
                     title={label}
                     aria-label={`${pos.num} - ${label}`}
-                    className={`absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs font-bold tabular-nums transition-transform duration-150 focus-visible:scale-125 sm:h-8 sm:w-8 ${
+                    className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[10px] font-bold tabular-nums shadow-sm transition-transform duration-150 focus-visible:scale-125 sm:h-7 sm:w-7 sm:border-2 sm:text-xs ${
                       isActive
-                        ? 'z-20 scale-125 border-white bg-[#0b63ce] text-white shadow-lg'
-                        : 'z-10 border-white/90 bg-slate-900/80 text-white hover:scale-110 hover:bg-[#0b63ce]'
+                        ? 'z-20 scale-125 border-white bg-[#0b63ce] text-white ring-2 ring-[#0b63ce]/40 shadow-lg'
+                        : 'z-10 border-white/90 bg-slate-900/85 text-white hover:scale-110 hover:bg-[#0b63ce]'
                     }`}
                   >
                     {pos.num}
@@ -205,7 +205,45 @@ export function InteractiveAcDiagram({
           </p>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile card list */}
+        <div className="divide-y divide-slate-200 dark:divide-slate-800 md:hidden">
+          {matchingCodes.map((raw) => {
+            const code = getLocalizedErrorCode(raw, lang);
+            const brand = brandMap[raw.brandId];
+            const sev = SEVERITY_META[raw.severity];
+            return (
+              <button
+                key={raw.id}
+                type="button"
+                onClick={() => onSelectCode(raw)}
+                className="flex w-full items-start gap-3 px-4 py-3.5 text-start transition-colors active:bg-slate-50 dark:active:bg-slate-800/40"
+              >
+                <span className="code-ltr mt-0.5 flex h-9 min-w-[54px] shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] px-2 text-sm font-bold text-[#0b63ce] dark:bg-blue-950/50 dark:text-blue-300">
+                  {raw.code}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
+                    {code.title}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    <span>
+                      {getBrandDisplayName(brand, lang, raw.brandId)}
+                      {raw.series ? ` · ${raw.series}` : ''}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className={`font-semibold ${sev.textClass}`}>
+                      {getSeverityLabel(raw.severity, lang)}
+                    </span>
+                  </div>
+                </div>
+                <ForwardArrow className="mt-2 h-4 w-4 shrink-0 text-slate-400" />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Desktop table */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-start text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
               <tr>

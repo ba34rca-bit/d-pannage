@@ -29,19 +29,22 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
       <button
         type="button"
         onClick={handleClick}
-        className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors ${
+        className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors ${
           compact
-            ? 'h-9 border border-[#0b63ce]/30 bg-[#eff6ff] px-2.5 text-xs text-[#0b63ce] hover:bg-[#dbeafe] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300'
+            ? 'h-9 w-9 border border-[#0b63ce]/30 bg-[#eff6ff] text-xs text-[#0b63ce] hover:bg-[#dbeafe] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300 sm:w-auto sm:px-2.5'
             : 'h-10 w-full bg-[#0b63ce] px-3.5 text-xs text-white hover:bg-[#094fa6]'
         }`}
         aria-label={isFr ? 'Installer l’application' : 'تثبيت التطبيق على الهاتف'}
+        title={isFr ? 'Installer l’application' : 'تثبيت التطبيق على الهاتف'}
       >
         {isInstallable ? (
-          <Download className="h-3.5 w-3.5 shrink-0" />
+          <Download className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
         ) : (
-          <Smartphone className="h-3.5 w-3.5 shrink-0" />
+          <Smartphone className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
         )}
-        <span>{isFr ? 'Installer' : 'تثبيت التطبيق'}</span>
+        <span className={compact ? 'hidden sm:inline' : ''}>
+          {isFr ? 'Installer' : 'تثبيت التطبيق'}
+        </span>
       </button>
 
       {showGuide && (

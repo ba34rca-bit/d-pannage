@@ -905,7 +905,7 @@ export default function App() {
   // Loading gate
   if (!authReady || profileLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f6f9] dark:bg-[#0b111a]">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#f4f6f9] dark:bg-[#0b111a]">
         <div className="text-center">
           <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-[#0b63ce] text-base font-bold text-white">
             {isFr ? 'T' : 'ت'}
@@ -1065,7 +1065,7 @@ export default function App() {
     onlyBookmarks;
 
   return (
-    <div className="flex min-h-screen bg-[#f4f6f9] text-slate-900 dark:bg-[#0b111a] dark:text-slate-100">
+    <div className="flex min-h-[100dvh] bg-[#f4f6f9] text-slate-900 dark:bg-[#0b111a] dark:text-slate-100">
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -1085,8 +1085,8 @@ export default function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3.5 backdrop-blur-sm dark:border-slate-800 dark:bg-[#0f1724]/95 sm:px-6 lg:h-16">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md dark:border-slate-800 dark:bg-[#0f1724]/95 sm:px-6 lg:h-16">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -1162,9 +1162,9 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 pb-20 lg:pb-0">
+        <main className="flex-1 pb-24 lg:pb-0">
           {activeView === 'codes' && (
-            <div className="grid min-h-[calc(100vh-4rem)] xl:grid-cols-12">
+            <div className="grid min-h-[calc(100dvh-4rem)] xl:grid-cols-12">
               <div className="flex min-w-0 flex-col p-4 sm:p-6 xl:col-span-7">
                 <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
                   <div>
@@ -1335,89 +1335,61 @@ export default function App() {
                       )}
                     </div>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-start text-sm">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-                          <tr>
-                            <th className="px-4 py-3 font-semibold">{isFr ? 'Code' : 'الكود'}</th>
-                            <th className="px-4 py-3 font-semibold">
-                              {isFr ? 'Panne & marque' : 'العطل والماركة'}
-                            </th>
-                            <th className="hidden px-4 py-3 font-semibold sm:table-cell">
-                              {isFr ? 'Gravité' : 'الخطورة'}
-                            </th>
-                            <th className="px-4 py-3 text-end font-semibold">
-                              {isFr ? 'Favori' : 'حفظ'}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                          {filteredCodes.map((raw) => {
-                            const item = getLocalizedErrorCode(raw, lang);
-                            const brand = brandMap[raw.brandId];
-                            const category = CATEGORY_MAP[raw.category];
-                            const severity = SEVERITY_META[raw.severity];
-                            const isSelected = activeDesktopCode?.id === raw.id;
-                            const isSaved = bookmarks.includes(raw.id);
-                            return (
-                              <tr
-                                key={raw.id}
-                                onClick={() => handleRowClick(raw)}
-                                className={`cursor-pointer transition-colors duration-100 ${
-                                  isSelected
-                                    ? 'bg-[#eff6ff]/85 dark:bg-[#0b63ce]/15'
-                                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                                }`}
-                              >
-                                <td className="whitespace-nowrap px-4 py-3 align-top">
-                                  <span
-                                    className={`code-ltr text-base font-bold ${
-                                      isSelected
-                                        ? 'text-[#0b63ce] dark:text-blue-400'
-                                        : 'text-slate-900 dark:text-slate-100'
-                                    }`}
-                                  >
-                                    {raw.code}
-                                  </span>
-                                </td>
-                                <td className="px-4 py-3 align-top">
-                                  <div className="font-semibold leading-snug text-slate-900 dark:text-slate-100">
+                    <>
+                      {/* Mobile Card List */}
+                      <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
+                        {filteredCodes.map((raw) => {
+                          const item = getLocalizedErrorCode(raw, lang);
+                          const brand = brandMap[raw.brandId];
+                          const category = CATEGORY_MAP[raw.category];
+                          const severity = SEVERITY_META[raw.severity];
+                          const isSelected = activeDesktopCode?.id === raw.id;
+                          const isSaved = bookmarks.includes(raw.id);
+                          return (
+                            <div
+                              key={raw.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => handleRowClick(raw)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleRowClick(raw);
+                                }
+                              }}
+                              className={`flex items-start gap-3 px-3.5 py-3.5 transition-colors active:bg-slate-100 dark:active:bg-slate-800/60 ${
+                                isSelected
+                                  ? 'bg-[#eff6ff]/80 dark:bg-[#0b63ce]/15'
+                                  : 'bg-white dark:bg-[#0f1724]'
+                              }`}
+                            >
+                              <div className="flex min-w-[3.75rem] shrink-0 flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 dark:border-slate-700 dark:bg-slate-900">
+                                <span
+                                  className={`code-ltr text-sm font-extrabold leading-none ${
+                                    isSelected
+                                      ? 'text-[#0b63ce] dark:text-blue-400'
+                                      : 'text-slate-900 dark:text-slate-100'
+                                  }`}
+                                >
+                                  {raw.code}
+                                </span>
+                                <span
+                                  className={`mt-1.5 h-1.5 w-6 rounded-full ${
+                                    raw.severity === 'critical'
+                                      ? 'bg-red-500'
+                                      : raw.severity === 'warning'
+                                      ? 'bg-amber-500'
+                                      : 'bg-[#0b63ce]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h3 className="text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">
                                     {item.title}
-                                  </div>
-                                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                    <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
-                                    {raw.series && (
-                                      <>
-                                        <span aria-hidden="true">·</span>
-                                        <span className="font-medium text-slate-700 dark:text-slate-300">
-                                          {raw.series}
-                                        </span>
-                                      </>
-                                    )}
-                                    <span aria-hidden="true">·</span>
-                                    <span>{getCategoryLabel(category, lang, raw.category)}</span>
-                                    {raw.isCustom && (
-                                      <>
-                                        <span aria-hidden="true">·</span>
-                                        <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                          {isFr ? 'Code personnalisé' : 'كود مخصص'}
-                                        </span>
-                                      </>
-                                    )}
-                                    <span aria-hidden="true" className="sm:hidden">
-                                      ·
-                                    </span>
-                                    <span className={`font-semibold sm:hidden ${severity.textClass}`}>
-                                      {getSeverityLabel(raw.severity, lang)}
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className="hidden whitespace-nowrap px-4 py-3 align-top text-xs font-semibold sm:table-cell">
-                                  <span className={severity.textClass}>
-                                    {getSeverityLabel(raw.severity, lang)}
-                                  </span>
-                                </td>
-                                <td className="px-4 py-3 text-end align-top">
+                                  </h3>
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -1433,7 +1405,7 @@ export default function App() {
                                         ? 'Ajouter aux favoris'
                                         : 'حفظ الكود'
                                     }
-                                    className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+                                    className={`-mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
                                       isSaved
                                         ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
                                         : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
@@ -1444,13 +1416,152 @@ export default function App() {
                                       fill={isSaved ? 'currentColor' : 'none'}
                                     />
                                   </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                                </div>
+
+                                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                                    {getBrandDisplayName(brand, lang, raw.brandId)}
+                                  </span>
+                                  {raw.series && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                        {raw.series}
+                                      </span>
+                                    </>
+                                  )}
+                                  <span aria-hidden="true">·</span>
+                                  <span>{getCategoryLabel(category, lang, raw.category)}</span>
+                                </div>
+
+                                <div className="mt-1.5 flex items-center gap-2 text-[11px]">
+                                  <span className={`font-semibold ${severity.textClass}`}>
+                                    {getSeverityLabel(raw.severity, lang)}
+                                  </span>
+                                  {raw.isCustom && (
+                                    <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                      · {isFr ? 'Personnalisé' : 'مخصص'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Table */}
+                      <div className="hidden overflow-x-auto md:block">
+                        <table className="w-full text-start text-sm">
+                          <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                            <tr>
+                              <th className="px-4 py-3 font-semibold">{isFr ? 'Code' : 'الكود'}</th>
+                              <th className="px-4 py-3 font-semibold">
+                                {isFr ? 'Panne & marque' : 'العطل والماركة'}
+                              </th>
+                              <th className="hidden px-4 py-3 font-semibold sm:table-cell">
+                                {isFr ? 'Gravité' : 'الخطورة'}
+                              </th>
+                              <th className="px-4 py-3 text-end font-semibold">
+                                {isFr ? 'Favori' : 'حفظ'}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                            {filteredCodes.map((raw) => {
+                              const item = getLocalizedErrorCode(raw, lang);
+                              const brand = brandMap[raw.brandId];
+                              const category = CATEGORY_MAP[raw.category];
+                              const severity = SEVERITY_META[raw.severity];
+                              const isSelected = activeDesktopCode?.id === raw.id;
+                              const isSaved = bookmarks.includes(raw.id);
+                              return (
+                                <tr
+                                  key={raw.id}
+                                  onClick={() => handleRowClick(raw)}
+                                  className={`cursor-pointer transition-colors duration-100 ${
+                                    isSelected
+                                      ? 'bg-[#eff6ff]/85 dark:bg-[#0b63ce]/15'
+                                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                                  }`}
+                                >
+                                  <td className="whitespace-nowrap px-4 py-3 align-top">
+                                    <span
+                                      className={`code-ltr text-base font-bold ${
+                                        isSelected
+                                          ? 'text-[#0b63ce] dark:text-blue-400'
+                                          : 'text-slate-900 dark:text-slate-100'
+                                      }`}
+                                    >
+                                      {raw.code}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 align-top">
+                                    <div className="font-semibold leading-snug text-slate-900 dark:text-slate-100">
+                                      {item.title}
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                      <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
+                                      {raw.series && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-medium text-slate-700 dark:text-slate-300">
+                                            {raw.series}
+                                          </span>
+                                        </>
+                                      )}
+                                      <span aria-hidden="true">·</span>
+                                      <span>{getCategoryLabel(category, lang, raw.category)}</span>
+                                      {raw.isCustom && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                            {isFr ? 'Code personnalisé' : 'كود مخصص'}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="hidden whitespace-nowrap px-4 py-3 align-top text-xs font-semibold sm:table-cell">
+                                    <span className={severity.textClass}>
+                                      {getSeverityLabel(raw.severity, lang)}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-end align-top">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleBookmark(raw.id);
+                                      }}
+                                      aria-label={
+                                        isSaved
+                                          ? isFr
+                                            ? 'Retirer des favoris'
+                                            : 'إزالة من المحفوظات'
+                                          : isFr
+                                          ? 'Ajouter aux favoris'
+                                          : 'حفظ الكود'
+                                      }
+                                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+                                        isSaved
+                                          ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
+                                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                                      }`}
+                                    >
+                                      <Bookmark
+                                        className="h-4 w-4"
+                                        fill={isSaved ? 'currentColor' : 'none'}
+                                      />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -1543,13 +1654,13 @@ export default function App() {
 
       {activeModalCode && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px] sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-0 backdrop-blur-[2px] sm:p-6"
           onClick={() => setModalCodeId(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="h-full max-h-[90vh] w-full max-w-3xl overflow-hidden rounded-xl shadow-2xl"
+            className="h-[100dvh] w-full overflow-hidden rounded-none shadow-2xl sm:h-full sm:max-h-[90vh] sm:max-w-3xl sm:rounded-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <ErrorCodeDetail
@@ -1588,9 +1699,9 @@ export default function App() {
       {/* Android / Mobile Bottom Navigation Bar */}
       <nav
         aria-label={isFr ? 'Navigation mobile' : 'التنقل السريع على الهاتف'}
-        className="no-print pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-[#0f1724]/95 lg:hidden"
+        className="no-print pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-1px_12px_rgba(15,23,42,0.06)] backdrop-blur-md dark:border-slate-800 dark:bg-[#0f1724]/95 dark:shadow-none lg:hidden"
       >
-        <div className="grid h-14 grid-cols-5">
+        <div className="grid h-16 grid-cols-5">
           {[
             { id: 'codes' as AppView, label: isFr ? 'Codes' : 'الأكواد', icon: Search },
             { id: 'diagram' as AppView, label: isFr ? 'Schéma' : 'المخطط', icon: Layers },
@@ -1607,13 +1718,19 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveView(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
                   isActive
                     ? 'text-[#0b63ce] dark:text-blue-400'
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
-                <Icon className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.7} />
+                {isActive && (
+                  <span
+                    className="absolute inset-x-3 top-0 h-[3px] rounded-b-full bg-[#0b63ce] dark:bg-blue-400"
+                    aria-hidden="true"
+                  />
+                )}
+                <Icon className="h-5 w-5" strokeWidth={isActive ? 2.3 : 1.7} />
                 <span className="truncate whitespace-nowrap">{item.label}</span>
               </button>
             );

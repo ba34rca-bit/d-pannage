@@ -91,33 +91,34 @@ export function TechTools() {
   return (
     <div className="space-y-6">
       <div className="grid items-stretch overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724] md:grid-cols-12">
-        <div className="flex flex-col justify-center p-6 md:col-span-7">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="flex flex-col justify-center p-4 sm:p-6 md:col-span-7">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
             {isFr ? 'Outils de mesure et calculs terrain' : 'أدوات القياس والحسابات الميدانية'}
           </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             {isFr
               ? 'Calculateurs rapides pour contrôler les sondes NTC, comparer les pressions de réfrigérant (P-T) et dimensionner une pièce.'
               : 'جداول وحاسبات هندسية سريعة لاختبار مقاومة حساسات NTC ومقارنة ضغوط الفريون وحساب القدرة التبريدية المطلوبة للغرفة.'}
           </p>
 
-          <div className="mt-5 inline-flex flex-wrap gap-1 self-start rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
+          <div className="mt-4 grid w-full grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/80 sm:mt-5 sm:inline-flex sm:w-auto sm:self-start sm:rounded-lg">
             {[
-              { id: 'ntc' as ToolTab, label: isFr ? 'Calculateur NTC' : 'حاسبة الحساسات NTC' },
-              { id: 'refrigerant' as ToolTab, label: isFr ? 'Pressions fluides' : 'ضغوط الفريون' },
-              { id: 'btu' as ToolTab, label: isFr ? 'Calcul puissance BTU' : 'حساب القدرة BTU' },
+              { id: 'ntc' as ToolTab, label: isFr ? 'Sondes NTC' : 'حساس NTC', full: isFr ? 'Calculateur NTC' : 'حاسبة الحساسات NTC' },
+              { id: 'refrigerant' as ToolTab, label: isFr ? 'Fluides' : 'الفريون', full: isFr ? 'Pressions fluides' : 'ضغوط الفريون' },
+              { id: 'btu' as ToolTab, label: isFr ? 'BTU' : 'قدرة BTU', full: isFr ? 'Calcul puissance BTU' : 'حساب القدرة BTU' },
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+                className={`whitespace-nowrap rounded-lg px-2 py-2.5 text-center text-xs font-semibold transition-colors sm:rounded-md sm:px-3.5 sm:py-2 ${
                   activeTab === tab.id
                     ? 'bg-white text-[#0b63ce] shadow-sm dark:bg-[#0f1724] dark:text-blue-400'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
-                {tab.label}
+                <span className="sm:hidden">{tab.label}</span>
+                <span className="hidden sm:inline">{tab.full}</span>
               </button>
             ))}
           </div>
@@ -135,8 +136,8 @@ export function TechTools() {
 
       {/* TAB 1: NTC */}
       {activeTab === 'ntc' && (
-        <div className="grid items-start gap-6 lg:grid-cols-12">
-          <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#0f1724] lg:col-span-7">
+        <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-12">
+          <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724] sm:p-6 lg:col-span-7">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 {isFr
@@ -514,8 +515,8 @@ export function TechTools() {
 
       {/* TAB 3: BTU */}
       {activeTab === 'btu' && (
-        <div className="grid items-start gap-6 lg:grid-cols-12">
-          <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#0f1724] lg:col-span-7">
+        <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-12">
+          <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724] sm:p-6 lg:col-span-7">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 {isFr

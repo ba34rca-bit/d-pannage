@@ -141,8 +141,8 @@ export function AuthGate({
     const isSuspended = mode === 'suspended';
 
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f6f9] p-4 dark:bg-[#0b111a]">
-        <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#0f1724] sm:p-8">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#f4f6f9] p-4 dark:bg-[#0b111a]">
+        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f1724] sm:p-8">
           <div className="mb-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
@@ -312,51 +312,75 @@ export function AuthGate({
 
   // Clean Technician-Facing Entry Screen
   return (
-    <div className="grid min-h-screen bg-[#f4f6f9] dark:bg-[#0b111a] lg:grid-cols-12">
+    <div className="grid min-h-[100dvh] bg-[#f4f6f9] dark:bg-[#0b111a] lg:grid-cols-12">
       {/* Entry Column */}
-      <div className="flex flex-col justify-between px-5 py-8 sm:px-10 lg:col-span-6 lg:px-14 lg:py-10">
+      <div className="flex flex-col justify-between px-4 py-5 pb-safe sm:px-10 sm:py-8 lg:col-span-6 lg:px-14 lg:py-10">
         {/* Minimal top bar */}
-        <header className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
+        <header className="flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-sm font-bold text-white shadow-sm">
               {isFr ? 'T' : 'ت'}
             </span>
-            <div className="leading-tight">
-              <div className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <div className="min-w-0 leading-tight">
+              <div className="truncate whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {isFr ? 'Tashkhees' : 'تشخيص'}
               </div>
-              <div className="code-ltr text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
+              <div className="code-ltr truncate text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
                 ProAirSolutions
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <LanguageSwitcher compact />
             <PWAInstallButton compact />
           </div>
         </header>
 
         {/* Centered Sign-In Block */}
-        <div className="mx-auto my-auto w-full max-w-md py-10">
+        <div className="mx-auto my-auto w-full max-w-md py-6 sm:py-10">
+          {/* Mobile-only compact visual hero */}
+          <div className="relative mb-5 h-32 overflow-hidden rounded-2xl bg-slate-900 shadow-sm lg:hidden">
+            <SafeImage
+              src={CUTAWAY_IMAGE}
+              alt={isFr ? 'Climatiseur split inverter' : 'نظام تكييف سبليت إنفرتر'}
+              className="h-full w-full object-cover opacity-80"
+              fallbackTitle={isFr ? 'Diagnostic climatisation' : 'مرجع أعطال التكييف'}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/20" />
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3.5 text-white">
+              <div className="min-w-0">
+                <div className="code-ltr text-[11px] font-semibold text-blue-300">
+                  ProAirSolutions
+                </div>
+                <div className="truncate text-sm font-bold">
+                  {isFr ? 'Guide terrain CVC & Inverter' : 'المرجع الميداني لفنيي التكييف'}
+                </div>
+              </div>
+              <span className="shrink-0 rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
+                {isFr ? 'Hors ligne' : 'دون إنترنت'}
+              </span>
+            </div>
+          </div>
+
           <h1 className="text-balance text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
             {isFr
               ? 'Référence de diagnostic pour techniciens CVC'
               : 'مرجع فنيي التكييف لتشخيص الأعطال'}
           </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             {isFr
               ? 'Connectez-vous pour accéder au guide des codes erreur, au schéma interactif et aux outils de mesure terrain.'
               : 'سجّل دخولك للوصول إلى دليل أكواد الأعطال، مخطط الفحص التفاعلي، وأدوات القياس الميدانية.'}
           </p>
 
           {settings.announcement && (
-            <div className="mt-5 rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
               <strong className="font-semibold">{isFr ? 'Note : ' : 'تنويه: '}</strong>
               {settings.announcement}
             </div>
           )}
 
-          <div className="mt-7 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#0f1724]">
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f1724] sm:mt-7 sm:p-6">
             {displayedError && (
               <div className="mb-4 rounded-lg border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
                 {displayedError}
@@ -368,7 +392,7 @@ export function AuthGate({
               type="button"
               onClick={onLoginGoogle}
               disabled={isBusy}
-              className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+              className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
             >
               <GoogleMark />
               {isBusy
@@ -395,7 +419,7 @@ export function AuthGate({
                   setLocalError(null);
                   onClearError();
                 }}
-                className="flex w-full items-center justify-between text-xs font-semibold text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                className="flex min-h-9 w-full items-center justify-between text-xs font-semibold text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 <span className="inline-flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5" />
