@@ -7,6 +7,7 @@ import {
   UserCheck,
   UserX,
   Clock,
+  RefreshCw,
   Settings,
   Database,
   ClipboardList,
@@ -37,6 +38,9 @@ import {
 interface AdminPanelProps {
   currentAdminUid: string;
   users: UserProfile[];
+  usersError?: string | null;
+  usersRefreshing?: boolean;
+  onRefreshUsers?: () => Promise<void>;
   settings: PublicSettings;
   brands: Brand[];
   brandMap: Record<string, Brand>;
@@ -79,6 +83,9 @@ type AdminTab = 'users' | 'brands' | 'codes' | 'logs' | 'settings';
 export function AdminPanel({
   currentAdminUid,
   users,
+  usersError = null,
+  usersRefreshing = false,
+  onRefreshUsers,
   settings,
   brands = BRANDS,
   brandMap = BRAND_MAP,
@@ -465,27 +472,47 @@ export function AdminPanel({
       {/* TAB 1: Users */}
       {activeTab === 'users' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {([
-              { id: 'all', label: isFr ? `Tous (${counts.total})` : `الكل (${counts.total})` },
-              { id: 'pending', label: isFr ? `En attente (${counts.pending})` : `بانتظار التفعيل (${counts.pending})` },
-              { id: 'active', label: isFr ? `Actifs (${counts.active})` : `مفعّلون (${counts.active})` },
-              { id: 'suspended', label: isFr ? `Suspendus (${counts.suspended})` : `موقوفون (${counts.suspended})` },
-            ] as const).map((f) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {([
+                { id: 'all', label: isFr ? `Tous (${counts.total})` : `الكل (${counts.total})` },
+                { id: 'pending', label: isFr ? `En attente (${counts.pending})` : `بانتظار التفعيل (${counts.pending})` },
+                { id: 'active', label: isFr ? `Actifs (${counts.active})` : `مفعّلون (${counts.active})` },
+                { id: 'suspended', label: isFr ? `Suspendus (${counts.suspended})` : `موقوفون (${counts.suspended})` },
+              ] as const).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setUserFilter(f.id)}
+                  className={`h-8 whitespace-nowrap rounded-md border px-3 text-xs font-medium transition-colors ${
+                    userFilter === f.id
+                      ? 'border-[#0b63ce]/40 bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {onRefreshUsers && (
               <button
-                key={f.id}
                 type="button"
-                onClick={() => setUserFilter(f.id)}
-                className={`h-8 whitespace-nowrap rounded-md border px-3 text-xs font-medium transition-colors ${
-                  userFilter === f.id
-                    ? 'border-[#0b63ce]/40 bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                }`}
+                onClick={onRefreshUsers}
+                disabled={usersRefreshing}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
               >
-                {f.label}
+                <RefreshCw className={`h-3.5 w-3.5 ${usersRefreshing ? 'animate-spin' : ''}`} />
+                {isFr ? 'Actualiser' : 'تحديث الطلبات'}
               </button>
-            ))}
+            )}
           </div>
+
+          {usersError && (
+            <div className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-xs leading-relaxed text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+              {usersError}
+            </div>
+          )}
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
             {filteredUsers.length === 0 ? (

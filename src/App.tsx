@@ -16,6 +16,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -26,6 +27,8 @@ import {
 } from 'firebase/firestore';
 import {
   Bookmark,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Layers,
   Menu,
@@ -74,6 +77,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { BrandBrowserBar } from './components/BrandBrowserBar';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -120,9 +124,12 @@ export default function App() {
 
   // Cloud-synced collections
   const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
+  const [adminUsersError, setAdminUsersError] = useState<string | null>(null);
+  const [adminUsersRefreshing, setAdminUsersRefreshing] = useState(false);
   const [customBrands, setCustomBrands] = useState<Brand[]>([]);
   const [customCodes, setCustomCodes] = useState<ErrorCode[]>([]);
   const [serviceLogs, setServiceLogs] = useState<ServiceLogEntry[]>([]);
+  const profileInFlightRef = useRef<Record<string, Promise<UserProfile> | undefined>>({});
 
   // UI Navigation State
   const [activeView, setActiveView] = useState<AppView>('codes');
@@ -216,83 +223,113 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Ensure user profile exists in Firestore after sign-in / registration
+  // Ensure user profile exists in Firestore after sign-in / registration (deduplicated per uid)
   const ensureUserProfile = useCallback(async (user: User, preferredUsername?: string) => {
-    const userRef = doc(db, 'users', user.uid);
-    let snap;
-    try {
-      snap = await getDoc(userRef);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
+    const existingFlight = profileInFlightRef.current[user.uid];
+    if (existingFlight && !preferredUsername) {
+      return existingFlight;
     }
 
-    const isVerifiedBootstrapAdmin =
-      user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && user.emailVerified;
-
-    if (!snap.exists()) {
-      const cleanName = (
-        preferredUsername ||
-        user.displayName ||
-        user.email?.split('@')[0] ||
-        'فني جديد'
-      ).slice(0, 60);
-
-      const newProfile = {
-        uid: user.uid,
-        username: cleanName,
-        email: (user.email ?? '').toLowerCase().slice(0, 160),
-        role: isVerifiedBootstrapAdmin ? 'admin' : 'technician',
-        status: isVerifiedBootstrapAdmin ? 'active' : 'pending',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
+    const run = async (): Promise<UserProfile> => {
+      const userRef = doc(db, 'users', user.uid);
+      let snap;
       try {
-        await setDoc(userRef, newProfile);
+        snap = await getDoc(userRef);
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `users/${user.uid}`);
+        handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
       }
 
-      if (isVerifiedBootstrapAdmin) {
+      const isVerifiedBootstrapAdmin =
+        user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && user.emailVerified;
+
+      if (!snap.exists()) {
+        const rawName = (
+          preferredUsername ||
+          user.displayName ||
+          user.email?.split('@')[0] ||
+          'فني جديد'
+        )
+          .trim()
+          .slice(0, 60);
+        const cleanName = rawName.length >= 2 ? rawName : `${rawName || 'فني'} -`.slice(0, 60);
+
+        const rawEmail = (user.email ?? '').trim().toLowerCase().slice(0, 160);
+        const cleanEmail = rawEmail.length >= 5 ? rawEmail : `user-${user.uid.slice(0, 8)}@local.app`;
+
+        const newProfile = {
+          uid: user.uid,
+          username: cleanName,
+          email: cleanEmail,
+          role: isVerifiedBootstrapAdmin ? 'admin' : 'technician',
+          status: isVerifiedBootstrapAdmin ? 'active' : 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
         try {
-          await setDoc(doc(db, 'admins', user.uid), {
-            uid: user.uid,
-            grantedBy: user.uid,
-            createdAt: serverTimestamp(),
-          });
+          await setDoc(userRef, newProfile);
+        } catch (error) {
+          // If a concurrent call already created the profile, read and return it instead of failing
+          try {
+            const retrySnap = await getDoc(userRef);
+            if (retrySnap.exists()) {
+              return retrySnap.data() as UserProfile;
+            }
+          } catch {
+            // Fall through to structured error
+          }
+          handleFirestoreError(error, OperationType.CREATE, `users/${user.uid}`);
+        }
+
+        if (isVerifiedBootstrapAdmin) {
+          try {
+            await setDoc(doc(db, 'admins', user.uid), {
+              uid: user.uid,
+              grantedBy: user.uid,
+              createdAt: serverTimestamp(),
+            });
+          } catch {
+            // Admin marker may already exist or not be needed for bootstrap email
+          }
+        }
+
+        return {
+          uid: newProfile.uid,
+          username: newProfile.username,
+          email: newProfile.email,
+          role: newProfile.role as UserRole,
+          status: newProfile.status as UserStatus,
+        };
+      }
+
+      const existingData = snap.data() as UserProfile;
+
+      // Ensure verified bootstrap owner also has admin marker if needed
+      if (isVerifiedBootstrapAdmin && existingData.role === 'admin') {
+        try {
+          const markerSnap = await getDoc(doc(db, 'admins', user.uid));
+          if (!markerSnap.exists()) {
+            await setDoc(doc(db, 'admins', user.uid), {
+              uid: user.uid,
+              grantedBy: user.uid,
+              createdAt: serverTimestamp(),
+            });
+          }
         } catch {
-          // Admin marker may already exist or not be needed for bootstrap email
+          // Non-blocking
         }
       }
 
-      return {
-        uid: newProfile.uid,
-        username: newProfile.username,
-        email: newProfile.email,
-        role: newProfile.role as UserRole,
-        status: newProfile.status as UserStatus,
-      };
-    }
+      return existingData;
+    };
 
-    const existingData = snap.data() as UserProfile;
-
-    // Ensure verified bootstrap owner also has admin marker if needed
-    if (isVerifiedBootstrapAdmin && existingData.role === 'admin') {
-      try {
-        const markerSnap = await getDoc(doc(db, 'admins', user.uid));
-        if (!markerSnap.exists()) {
-          await setDoc(doc(db, 'admins', user.uid), {
-            uid: user.uid,
-            grantedBy: user.uid,
-            createdAt: serverTimestamp(),
-          });
-        }
-      } catch {
-        // Non-blocking
+    const promise = run().finally(() => {
+      if (profileInFlightRef.current[user.uid] === promise) {
+        delete profileInFlightRef.current[user.uid];
       }
-    }
-
-    return existingData;
+    });
+    profileInFlightRef.current[user.uid] = promise;
+    return promise;
   }, []);
 
   // Handle redirect result if returning from mobile Google redirect login
@@ -481,14 +518,49 @@ export default function App() {
     const unsub = onSnapshot(
       q,
       (snap) => {
+        setAdminUsersError(null);
         setAdminUsers(snap.docs.map((d) => d.data() as UserProfile));
       },
       (error) => {
         logFirestoreError(error, OperationType.LIST, path);
+        const code = (error as { code?: string })?.code ?? '';
+        setAdminUsersError(
+          code === 'permission-denied'
+            ? langRef.current === 'fr'
+              ? 'Accès refusé à la liste des inscriptions. Vérifiez que vous êtes connecté avec votre compte Google administrateur vérifié (ba34rca@gmail.com).'
+              : 'تعذر جلب قائمة طلبات التسجيل بسبب صلاحية الحساب. تأكد من تسجيل الدخول بحساب Google الموثق للإدارة (ba34rca@gmail.com).'
+            : langRef.current === 'fr'
+            ? 'Impossible de synchroniser les demandes d’inscription pour le moment. Appuyez sur Actualiser.'
+            : 'تعذر تحديث قائمة طلبات التسجيل حالياً. اضغط على زر «تحديث» للمحاولة مجدداً.'
+        );
       }
     );
     return unsub;
   }, [authReady, currentUid, isAdmin]);
+
+  const handleRefreshAdminUsers = useCallback(async () => {
+    if (!isAdmin) return;
+    setAdminUsersRefreshing(true);
+    setAdminUsersError(null);
+    try {
+      const snap = await getDocsFromServer(query(collection(db, 'users'), limit(200)));
+      setAdminUsers(snap.docs.map((d) => d.data() as UserProfile));
+    } catch (error) {
+      logFirestoreError(error, OperationType.LIST, 'users');
+      const code = (error as { code?: string })?.code ?? '';
+      setAdminUsersError(
+        code === 'permission-denied'
+          ? langRef.current === 'fr'
+            ? 'Accès refusé (permission-denied). Connectez-vous avec votre compte Google vérifié (ba34rca@gmail.com).'
+            : 'تم رفض الوصول لقائمة المستخدمين (permission-denied). تأكد من الدخول بحساب Google الموثق (ba34rca@gmail.com).'
+          : langRef.current === 'fr'
+          ? 'Échec de l’actualisation depuis le serveur. Vérifiez votre connexion Internet.'
+          : 'تعذر التحديث من الخادم. تحقق من الاتصال بالإنترنت وأعد المحاولة.'
+      );
+    } finally {
+      setAdminUsersRefreshing(false);
+    }
+  }, [isAdmin]);
 
   // Guard: kick non-admin out of admin view
   useEffect(() => {
@@ -897,6 +969,15 @@ export default function App() {
     return Array.from(set);
   }, [brandFilter, brandMap, allBrands, allErrorCodes]);
 
+  // Code counts per brand for the visible brand browser grid
+  const codeCountByBrand = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const c of allErrorCodes) {
+      counts[c.brandId] = (counts[c.brandId] ?? 0) + 1;
+    }
+    return counts;
+  }, [allErrorCodes]);
+
   // Filtered Error Codes
   const filteredCodes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1159,7 +1240,7 @@ export default function App() {
     onlyBookmarks;
 
   return (
-    <div className="flex min-h-[100dvh] bg-[#f4f6f9] text-slate-900 dark:bg-[#0b111a] dark:text-slate-100">
+    <div className="flex min-h-[100dvh] bg-[#f1f5f9] text-slate-900 dark:bg-[#090e17] dark:text-slate-100">
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -1248,6 +1329,24 @@ export default function App() {
           </div>
         </header>
 
+        {/* Admin alert banner when new registrations are pending */}
+        {isAdmin && pendingUsersCount > 0 && activeView !== 'admin' && (
+          <button
+            type="button"
+            onClick={() => setActiveView('admin')}
+            className="no-print flex w-full items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-start text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100/70 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 sm:px-6"
+          >
+            <span>
+              {isFr
+                ? `${pendingUsersCount} nouvelle(s) demande(s) d’inscription en attente de validation`
+                : `لديك ${pendingUsersCount} طلب تسجيل جديد بانتظار التفعيل والمراجعة`}
+            </span>
+            <span className="shrink-0 underline">
+              {isFr ? 'Voir' : 'مراجعة الآن'}
+            </span>
+          </button>
+        )}
+
         {/* Announcement banner inside app */}
         {settings.announcement && activeView !== 'admin' && (
           <div className="no-print border-b border-blue-200 bg-blue-50/70 px-4 py-2 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200 sm:px-6">
@@ -1259,293 +1358,315 @@ export default function App() {
         <main className="flex-1 pb-24 lg:pb-0">
           {activeView === 'codes' && (
             <div className="grid min-h-[calc(100dvh-4rem)] xl:grid-cols-12">
-              <div className="flex min-w-0 flex-col p-4 sm:p-6 xl:col-span-7">
-                <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+              <div className="flex min-w-0 flex-col space-y-4 p-3.5 sm:p-6 xl:col-span-7">
+                {/* Page Title & Count */}
+                <div className="flex items-end justify-between gap-2">
                   <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                    <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
                       {isFr ? 'Guide des codes erreur CVC' : 'دليل أكواد أعطال التكييف'}
                     </h1>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
                       {isFr
-                        ? 'Recherchez par code ou par marque pour accéder aux causes, mesures et étapes de dépannage.'
-                        : 'ابحث بالكود أو الماركة للوصول إلى الأسباب والقياسات المرجعية وخطوات الإصلاح.'}
+                        ? 'Choisissez une marque librement ou recherchez directement un code.'
+                        : 'اختر الماركة بحرية من القائمة أو ابحث مباشرة برقم الكود.'}
                     </p>
                   </div>
-                  <div className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                  <div className="shrink-0 text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
                     {isFr
-                      ? `${filteredCodes.length} sur ${allErrorCodes.length} codes`
-                      : `عرض ${filteredCodes.length} من أصل ${allErrorCodes.length} كود`}
+                      ? `${filteredCodes.length} / ${allErrorCodes.length}`
+                      : `${filteredCodes.length} من ${allErrorCodes.length}`}
                   </div>
                 </div>
 
-                <div className="mb-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724]">
-                  <div className="grid gap-3 sm:grid-cols-12">
-                    <div className="relative sm:col-span-7">
-                      <Search
-                        className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
-                          isFr ? 'left-3' : 'right-3'
-                        }`}
-                      />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder={
-                          isFr
-                            ? 'Code (CH05, E1, U4) ou description...'
-                            : 'ابحث بالكود (CH05, E1, U4) أو وصف العطل...'
-                        }
-                        className={`h-10 w-full rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900 ${
-                          isFr ? 'pl-9 pr-3' : 'pr-9 pl-3'
-                        }`}
-                      />
-                    </div>
-
-                    <div className="sm:col-span-5">
-                      <select
-                        value={brandFilter}
-                        onChange={(e) => {
-                          setBrandFilter(e.target.value);
-                          setSeriesFilter('all');
-                        }}
-                        aria-label={isFr ? 'Filtrer par marque' : 'تصفية حسب الماركة'}
-                        className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                      >
-                        <option value="all">
-                          {isFr
-                            ? `Toutes les marques (${allBrands.length})`
-                            : `جميع الماركات (${allBrands.length})`}
-                        </option>
-                        {allBrands.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {isFr ? getBrandDisplayName(b, lang) : `${b.nameAr} — ${b.nameEn}`}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {availableSeries.length > 0 && (
-                        <select
-                          value={seriesFilter}
-                          onChange={(e) => setSeriesFilter(e.target.value)}
-                          aria-label={isFr ? 'Filtrer par série' : 'تصفية حسب السلسلة'}
-                          className="h-8 rounded-md border border-[#0b63ce]/30 bg-[#eff6ff]/70 px-2.5 text-xs font-medium text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300"
-                        >
-                          <option value="all">
-                            {isFr ? 'Toutes les séries' : 'كل السلاسل'}
-                          </option>
-                          {availableSeries.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-
-                      <select
-                        value={categoryFilter}
-                        onChange={(e) => setCategoryFilter(e.target.value as 'all' | FaultCategory)}
-                        aria-label={isFr ? 'Filtrer par catégorie' : 'تصفية حسب التصنيف'}
-                        className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        <option value="all">{isFr ? 'Toutes catégories' : 'كل التصنيفات'}</option>
-                        {CATEGORIES.map((cat) => (
-                          <option key={cat.id} value={cat.id}>
-                            {getCategoryLabel(cat, lang)}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        value={severityFilter}
-                        onChange={(e) => setSeverityFilter(e.target.value as 'all' | SeverityLevel)}
-                        aria-label={isFr ? 'Filtrer par gravité' : 'تصفية حسب درجة الخطورة'}
-                        className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        <option value="all">{isFr ? 'Toute gravité' : 'كل الدرجات'}</option>
-                        <option value="critical">{getSeverityLabel('critical', lang)}</option>
-                        <option value="warning">{getSeverityLabel('warning', lang)}</option>
-                        <option value="info">{getSeverityLabel('info', lang)}</option>
-                      </select>
-
+                {/* Prominent Search + Quick Filter Strip */}
+                <div className="card-elevated space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
+                  <div className="relative">
+                    <Search
+                      className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
+                        isFr ? 'left-3.5' : 'right-3.5'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        isFr
+                          ? 'Rechercher un code (E1, CH05, U4) ou une panne...'
+                          : 'ابحث بالكود (E1, CH05, U4) أو وصف العطل...'
+                      }
+                      className={`h-11 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 ${
+                        isFr ? 'pl-10 pr-10' : 'pr-10 pl-10'
+                      }`}
+                    />
+                    {searchQuery && (
                       <button
                         type="button"
-                        onClick={() => setOnlyBookmarks((v) => !v)}
-                        className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors ${
-                          onlyBookmarks
-                            ? 'border-[#0b63ce]/40 bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                        onClick={() => setSearchQuery('')}
+                        aria-label={isFr ? 'Effacer la recherche' : 'مسح البحث'}
+                        className={`absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
+                          isFr ? 'right-2' : 'left-2'
                         }`}
                       >
-                        <Bookmark
-                          className="h-3.5 w-3.5"
-                          fill={onlyBookmarks ? 'currentColor' : 'none'}
-                        />
-                        {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
+                        <X className="h-4 w-4" />
                       </button>
-                    </div>
+                    )}
+                  </div>
+
+                  {/* Tactile Quick Severity & Bookmark Strip */}
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSeverityFilter('all');
+                        setOnlyBookmarks(false);
+                      }}
+                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                        severityFilter === 'all' && !onlyBookmarks
+                          ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
+                    >
+                      {isFr ? 'Tous' : 'الكل'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSeverityFilter((v) => (v === 'critical' ? 'all' : 'critical'))}
+                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                        severityFilter === 'critical'
+                          ? 'border-red-600 bg-red-600 text-white'
+                          : 'border-slate-200 bg-slate-50 text-red-700 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-900 dark:text-red-400'
+                      }`}
+                    >
+                      {getSeverityLabel('critical', lang)}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSeverityFilter((v) => (v === 'warning' ? 'all' : 'warning'))}
+                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                        severityFilter === 'warning'
+                          ? 'border-amber-600 bg-amber-600 text-white'
+                          : 'border-slate-200 bg-slate-50 text-amber-700 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-900 dark:text-amber-400'
+                      }`}
+                    >
+                      {getSeverityLabel('warning', lang)}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOnlyBookmarks((v) => !v)}
+                      className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                        onlyBookmarks
+                          ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
+                    >
+                      <Bookmark
+                        className="h-3.5 w-3.5"
+                        fill={onlyBookmarks ? 'currentColor' : 'none'}
+                      />
+                      {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
+                    </button>
 
                     {hasActiveFilters && (
                       <button
                         type="button"
                         onClick={handleResetFilters}
-                        className="inline-flex h-8 items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                       >
                         <X className="h-3.5 w-3.5" />
-                        {isFr ? 'Effacer' : 'مسح الفلاتر'}
+                        {isFr ? 'Réinit.' : 'مسح'}
                       </button>
                     )}
                   </div>
+
+                  {/* Horizontal Category Strip */}
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                    <button
+                      type="button"
+                      onClick={() => setCategoryFilter('all')}
+                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                        categoryFilter === 'all'
+                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {isFr ? 'Toutes catégories' : 'كل التصنيفات'}
+                    </button>
+                    {CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)}
+                        className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                          categoryFilter === cat.id
+                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                            : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {getCategoryLabel(cat, lang)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
-                  {filteredCodes.length === 0 ? (
-                    <div className="px-6 py-16 text-center">
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                        {onlyBookmarks
-                          ? isFr
-                            ? 'Aucun code enregistré en favori.'
-                            : 'لم تقم بحفظ أي كود عطل بعد.'
-                          : isFr
-                          ? 'Aucun code ne correspond à votre recherche.'
-                          : 'لا توجد أكواد مطابقة لخيارات البحث الحالية.'}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {isFr
-                          ? 'Effacez les filtres ou recherchez directement un code comme E1 ou CH05.'
-                          : 'جرّب مسح الفلاتر أو البحث برقم الكود فقط مثل E1 أو CH05.'}
-                      </p>
-                      {hasActiveFilters && (
-                        <button
-                          type="button"
-                          onClick={handleResetFilters}
-                          className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
-                        >
-                          {isFr ? 'Afficher tous les codes' : 'عرض جميع الأكواد'}
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      {/* Mobile Card List */}
-                      <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
-                        {filteredCodes.map((raw) => {
-                          const item = getLocalizedErrorCode(raw, lang);
-                          const brand = brandMap[raw.brandId];
-                          const category = CATEGORY_MAP[raw.category];
-                          const severity = SEVERITY_META[raw.severity];
-                          const isSelected = activeDesktopCode?.id === raw.id;
-                          const isSaved = bookmarks.includes(raw.id);
-                          return (
+                {/* Visible Brands & Series Picker Grid */}
+                <BrandBrowserBar
+                  brands={allBrands}
+                  selectedBrandId={brandFilter}
+                  selectedSeries={seriesFilter}
+                  availableSeries={availableSeries}
+                  codeCountByBrand={codeCountByBrand}
+                  totalCodes={allErrorCodes.length}
+                  onSelectBrand={(id) => {
+                    setBrandFilter(id);
+                    setSeriesFilter('all');
+                  }}
+                  onSelectSeries={(s) => setSeriesFilter(s)}
+                />
+
+                {/* Results Section */}
+                {filteredCodes.length === 0 ? (
+                  <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-[#0f1724]">
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                      {onlyBookmarks
+                        ? isFr
+                          ? 'Aucun code enregistré en favori.'
+                          : 'لم تقم بحفظ أي كود عطل بعد.'
+                        : isFr
+                        ? 'Aucun code ne correspond à votre recherche.'
+                        : 'لا توجد أكواد مطابقة لخيارات البحث الحالية.'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {isFr
+                        ? 'Effacez les filtres ou sélectionnez une autre marque ci-dessus.'
+                        : 'جرّب مسح الفلاتر أو اختيار ماركة أخرى من القائمة أعلاه.'}
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-4 inline-flex min-h-[42px] items-center rounded-xl bg-[#0b63ce] px-5 text-xs font-semibold text-white hover:bg-[#094fa6]"
+                      >
+                        {isFr ? 'Afficher tous les codes' : 'عرض جميع الأكواد'}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {/* Mobile Card List (elevated individual cards with generous touch targets) */}
+                    <div className="space-y-2.5 md:hidden">
+                      {filteredCodes.map((raw) => {
+                        const item = getLocalizedErrorCode(raw, lang);
+                        const brand = brandMap[raw.brandId];
+                        const category = CATEGORY_MAP[raw.category];
+                        const severity = SEVERITY_META[raw.severity];
+                        const isSelected = activeDesktopCode?.id === raw.id;
+                        const isSaved = bookmarks.includes(raw.id);
+                        const codeTileStyle =
+                          raw.severity === 'critical'
+                            ? 'border-red-200/90 bg-red-50/90 text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300'
+                            : raw.severity === 'warning'
+                            ? 'border-amber-200/90 bg-amber-50/90 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/45 dark:text-amber-300'
+                            : 'border-blue-200/90 bg-blue-50/90 text-[#0b63ce] dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-300';
+                        const ChevronIcon = isFr ? ChevronRight : ChevronLeft;
+                        return (
+                          <div
+                            key={raw.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleRowClick(raw)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleRowClick(raw);
+                              }
+                            }}
+                            className={`card-elevated flex items-center gap-3 rounded-2xl border p-3.5 transition-all active:scale-[0.985] ${
+                              isSelected
+                                ? 'border-[#0b63ce]/60 bg-[#eff6ff]/70 dark:border-blue-500/50 dark:bg-[#0b63ce]/15'
+                                : 'border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724]'
+                            }`}
+                          >
                             <div
-                              key={raw.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => handleRowClick(raw)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleRowClick(raw);
-                                }
-                              }}
-                              className={`flex items-start gap-3 px-3.5 py-3.5 transition-colors active:bg-slate-100 dark:active:bg-slate-800/60 ${
-                                isSelected
-                                  ? 'bg-[#eff6ff]/80 dark:bg-[#0b63ce]/15'
-                                  : 'bg-white dark:bg-[#0f1724]'
-                              }`}
+                              className={`flex min-h-[54px] min-w-[64px] shrink-0 items-center justify-center rounded-xl border px-2.5 ${codeTileStyle}`}
                             >
-                              <div className="flex min-w-[3.75rem] shrink-0 flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 dark:border-slate-700 dark:bg-slate-900">
-                                <span
-                                  className={`code-ltr text-sm font-extrabold leading-none ${
-                                    isSelected
-                                      ? 'text-[#0b63ce] dark:text-blue-400'
-                                      : 'text-slate-900 dark:text-slate-100'
-                                  }`}
-                                >
-                                  {raw.code}
+                              <span className="code-ltr text-base font-extrabold leading-none tracking-tight">
+                                {raw.code}
+                              </span>
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <h3 className="line-clamp-2 text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">
+                                {item.title}
+                              </h3>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                  {getBrandDisplayName(brand, lang, raw.brandId)}
                                 </span>
-                                <span
-                                  className={`mt-1.5 h-1.5 w-6 rounded-full ${
-                                    raw.severity === 'critical'
-                                      ? 'bg-red-500'
-                                      : raw.severity === 'warning'
-                                      ? 'bg-amber-500'
-                                      : 'bg-[#0b63ce]'
-                                  }`}
-                                  aria-hidden="true"
-                                />
+                                {raw.series && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-semibold text-[#0b63ce] dark:text-blue-400">
+                                      {raw.series}
+                                    </span>
+                                  </>
+                                )}
+                                <span aria-hidden="true">·</span>
+                                <span>{getCategoryLabel(category, lang, raw.category)}</span>
                               </div>
 
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h3 className="text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">
-                                    {item.title}
-                                  </h3>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      toggleBookmark(raw.id);
-                                    }}
-                                    aria-label={
-                                      isSaved
-                                        ? isFr
-                                          ? 'Retirer des favoris'
-                                          : 'إزالة من المحفوظات'
-                                        : isFr
-                                        ? 'Ajouter aux favoris'
-                                        : 'حفظ الكود'
-                                    }
-                                    className={`-mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                                      isSaved
-                                        ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
-                                        : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-                                    }`}
-                                  >
-                                    <Bookmark
-                                      className="h-4 w-4"
-                                      fill={isSaved ? 'currentColor' : 'none'}
-                                    />
-                                  </button>
-                                </div>
-
-                                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                                    {getBrandDisplayName(brand, lang, raw.brandId)}
+                              <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                                <span className={`font-semibold ${severity.textClass}`}>
+                                  {getSeverityLabel(raw.severity, lang)}
+                                </span>
+                                {raw.isCustom && (
+                                  <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                    · {isFr ? 'Personnalisé' : 'مخصص'}
                                   </span>
-                                  {raw.series && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                        {raw.series}
-                                      </span>
-                                    </>
-                                  )}
-                                  <span aria-hidden="true">·</span>
-                                  <span>{getCategoryLabel(category, lang, raw.category)}</span>
-                                </div>
-
-                                <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-                                  <span className={`font-semibold ${severity.textClass}`}>
-                                    {getSeverityLabel(raw.severity, lang)}
-                                  </span>
-                                  {raw.isCustom && (
-                                    <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                      · {isFr ? 'Personnalisé' : 'مخصص'}
-                                    </span>
-                                  )}
-                                </div>
+                                )}
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
 
-                      {/* Desktop Table */}
-                      <div className="hidden overflow-x-auto md:block">
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleBookmark(raw.id);
+                                }}
+                                aria-label={
+                                  isSaved
+                                    ? isFr
+                                      ? 'Retirer des favoris'
+                                      : 'إزالة من المحفوظات'
+                                    : isFr
+                                    ? 'Ajouter aux favoris'
+                                    : 'حفظ الكود'
+                                }
+                                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+                                  isSaved
+                                    ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
+                                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                                }`}
+                              >
+                                <Bookmark
+                                  className="h-4 w-4"
+                                  fill={isSaved ? 'currentColor' : 'none'}
+                                />
+                              </button>
+                              <ChevronIcon className="h-4 w-4 text-slate-300 dark:text-slate-600" />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Table */}
+                    <div className="card-elevated hidden flex-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724] md:block">
                         <table className="w-full text-start text-sm">
                           <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                             <tr>
@@ -1657,7 +1778,6 @@ export default function App() {
                       </div>
                     </>
                   )}
-                </div>
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">
@@ -1725,6 +1845,9 @@ export default function App() {
               <AdminPanel
                 currentAdminUid={profile.uid}
                 users={adminUsers}
+                usersError={adminUsersError}
+                usersRefreshing={adminUsersRefreshing}
+                onRefreshUsers={handleRefreshAdminUsers}
                 settings={settings}
                 brands={allBrands}
                 brandMap={brandMap}
@@ -1793,9 +1916,9 @@ export default function App() {
       {/* Android / Mobile Bottom Navigation Bar */}
       <nav
         aria-label={isFr ? 'Navigation mobile' : 'التنقل السريع على الهاتف'}
-        className="no-print pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-1px_12px_rgba(15,23,42,0.06)] backdrop-blur-md dark:border-slate-800 dark:bg-[#0f1724]/95 dark:shadow-none lg:hidden"
+        className="no-print pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md dark:border-slate-800 dark:bg-[#0f1724]/95 dark:shadow-[0_-4px_20px_rgba(0,0,0,0.35)] lg:hidden"
       >
-        <div className="grid h-16 grid-cols-5">
+        <div className="grid h-16 grid-cols-5 px-1">
           {[
             { id: 'codes' as AppView, label: isFr ? 'Codes' : 'الأكواد', icon: Search },
             { id: 'diagram' as AppView, label: isFr ? 'Schéma' : 'المخطط', icon: Layers },
@@ -1812,20 +1935,25 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveView(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                   isActive
                     ? 'text-[#0b63ce] dark:text-blue-400'
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
-                {isActive && (
-                  <span
-                    className="absolute inset-x-3 top-0 h-[3px] rounded-b-full bg-[#0b63ce] dark:bg-blue-400"
-                    aria-hidden="true"
-                  />
-                )}
-                <Icon className="h-5 w-5" strokeWidth={isActive ? 2.3 : 1.7} />
-                <span className="truncate whitespace-nowrap">{item.label}</span>
+                <span
+                  className={`relative flex h-8 w-12 items-center justify-center rounded-xl transition-colors ${
+                    isActive ? 'bg-[#eff6ff] dark:bg-blue-950/70' : ''
+                  }`}
+                >
+                  <Icon className="h-[20px] w-[20px]" strokeWidth={isActive ? 2.3 : 1.75} />
+                  {item.id === 'admin' && pendingUsersCount > 0 && (
+                    <span className="code-ltr absolute -top-0.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white">
+                      {pendingUsersCount > 9 ? '9+' : pendingUsersCount}
+                    </span>
+                  )}
+                </span>
+                <span className="truncate whitespace-nowrap leading-tight">{item.label}</span>
               </button>
             );
           })}

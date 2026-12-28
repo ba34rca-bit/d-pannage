@@ -97,14 +97,21 @@ export function ErrorCodeDetail({
     <article
       className={`flex h-full flex-col bg-white dark:bg-[#0f1724] ${
         isModal
-          ? 'rounded-xl border border-slate-200 dark:border-slate-800'
+          ? 'rounded-none border-0 border-slate-200 dark:border-slate-800 sm:rounded-2xl sm:border'
           : isFr
           ? 'border-l border-slate-200 dark:border-slate-800'
           : 'border-r border-slate-200 dark:border-slate-800'
       }`}
     >
+      {/* Mobile Sheet Handle */}
+      {isModal && (
+        <div className="pt-safe flex justify-center pt-2 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+        </div>
+      )}
+
       {/* Header */}
-      <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
+      <div className="border-b border-slate-200 px-4 py-3.5 dark:border-slate-800 sm:px-6 sm:py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
