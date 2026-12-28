@@ -231,29 +231,30 @@ service cloud.firestore {
     }
 
     match /serviceLogs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid));
-      allow list: if isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid);
+      // Technicians are strictly read-only; only admins can add, edit, or delete service logs
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || isActiveTechnician());
+      allow list: if isAdmin() || isActiveTechnician();
 
-      allow create: if isActiveTechnician()
+      allow create: if isAdmin()
         && isValidId(logId)
         && isValidServiceLog(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isValidId(logId)
+      allow update: if isAdmin()
+        && isValidId(logId)
         && isValidServiceLog(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().ownerUsername == existing().ownerUsername
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid))
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'date', 'siteName', 'brandId', 'model', 'code', 'diagnosis',
           'actionTaken', 'status', 'technicianNote', 'updatedAt'
         ]);
 
-      allow delete: if isValidId(logId) && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid));
+      allow delete: if isAdmin() && isValidId(logId);
     }
 
     match /customErrorCodes/{codeId} {

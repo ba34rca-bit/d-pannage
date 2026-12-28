@@ -34,6 +34,7 @@ interface ErrorCodeDetailProps {
   onLogJob: (errorCode: ErrorCode) => void;
   onClose?: () => void;
   isModal?: boolean;
+  canLogJob?: boolean;
 }
 
 export function ErrorCodeDetail({
@@ -49,6 +50,7 @@ export function ErrorCodeDetail({
   onLogJob,
   onClose,
   isModal = false,
+  canLogJob = true,
 }: ErrorCodeDetailProps) {
   const { lang, isFr } = useLanguage();
   const [copied, setCopied] = useState(false);
@@ -176,14 +178,16 @@ export function ErrorCodeDetail({
 
         {/* Action bar */}
         <div className="no-print mt-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onLogJob(code)}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
-          >
-            <ClipboardPlus className="h-4 w-4" />
-            {isFr ? 'Consigner' : 'تسجيل في السجل'}
-          </button>
+          {canLogJob && (
+            <button
+              type="button"
+              onClick={() => onLogJob(code)}
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+            >
+              <ClipboardPlus className="h-4 w-4" />
+              {isFr ? 'Consigner' : 'تسجيل في السجل'}
+            </button>
+          )}
 
           <button
             type="button"

@@ -23,7 +23,6 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  where,
 } from 'firebase/firestore';
 import {
   Bookmark,
@@ -471,13 +470,11 @@ export default function App() {
     return unsub;
   }, [authReady, currentUid, isAuthorized]);
 
-  // Subscribe to Service Logs (Admin sees all; active technician sees strictly own logs)
+  // Subscribe to Service Logs (Admins manage all; active technicians have read-only access)
   useEffect(() => {
     if (!authReady || !currentUid || !isAuthorized) return;
     const path = 'serviceLogs';
-    const q = isAdmin
-      ? query(collection(db, path), limit(200))
-      : query(collection(db, path), where('ownerId', '==', currentUid), limit(100));
+    const q = query(collection(db, path), limit(200));
 
     const unsub = onSnapshot(
       q,
@@ -900,9 +897,9 @@ export default function App() {
     }
   };
 
-  // Service Logs CRUD (Firestore)
+  // Service Logs CRUD (Admin only — Firestore rules enforce the same restriction)
   const addServiceLog = async (entry: Omit<ServiceLogEntry, 'id' | 'ownerId' | 'ownerUsername'>) => {
-    if (!profile) return;
+    if (!profile || !isAdmin) return;
     const path = 'serviceLogs';
     try {
       await addDoc(collection(db, path), {
@@ -926,6 +923,7 @@ export default function App() {
   };
 
   const updateServiceLogStatus = async (id: string, status: ServiceLogEntry['status']) => {
+    if (!isAdmin) return;
     const path = `serviceLogs/${id}`;
     try {
       await updateDoc(doc(db, 'serviceLogs', id), {
@@ -938,6 +936,7 @@ export default function App() {
   };
 
   const deleteServiceLog = async (id: string) => {
+    if (!isAdmin) return;
     const path = `serviceLogs/${id}`;
     try {
       await deleteDoc(doc(db, 'serviceLogs', id));
@@ -1200,6 +1199,7 @@ export default function App() {
   };
 
   const handleLogFromCode = (errorCode: ErrorCode) => {
+    if (!isAdmin) return;
     setModalCodeId(null);
     setLogPrefill({
       brandId: errorCode.brandId,
@@ -1793,6 +1793,7 @@ export default function App() {
                     note={notesMap[activeDesktopCode.id] ?? ''}
                     onSaveNote={saveNote}
                     onLogJob={handleLogFromCode}
+                    canLogJob={isAdmin}
                   />
                 )}
               </div>
@@ -1836,6 +1837,7 @@ export default function App() {
                 onDelete={deleteServiceLog}
                 draftPrefill={logPrefill}
                 onClearPrefill={() => setLogPrefill(null)}
+                readOnly={!isAdmin}
               />
             </div>
           )}
@@ -1891,6 +1893,7 @@ export default function App() {
               note={notesMap[activeModalCode.id] ?? ''}
               onSaveNote={saveNote}
               onLogJob={handleLogFromCode}
+              canLogJob={isAdmin}
               onClose={() => setModalCodeId(null)}
               isModal
             />

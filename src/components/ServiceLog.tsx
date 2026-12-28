@@ -19,6 +19,7 @@ interface ServiceLogProps {
     diagnosis: string;
   } | null;
   onClearPrefill: () => void;
+  readOnly?: boolean;
 }
 
 const STATUS_COLOR: Record<ServiceLogEntry['status'], string> = {
@@ -36,9 +37,10 @@ export function ServiceLog({
   onDelete,
   draftPrefill,
   onClearPrefill,
+  readOnly = false,
 }: ServiceLogProps) {
   const { lang, isFr } = useLanguage();
-  const [showForm, setShowForm] = useState(Boolean(draftPrefill));
+  const [showForm, setShowForm] = useState(!readOnly && Boolean(draftPrefill));
   const [filterStatus, setFilterStatus] = useState<'all' | ServiceLogEntry['status']>('all');
 
   const [siteName, setSiteName] = useState('');
@@ -51,14 +53,14 @@ export function ServiceLog({
   const [technicianNote, setTechnicianNote] = useState('');
 
   useEffect(() => {
-    if (draftPrefill) {
+    if (!readOnly && draftPrefill) {
       setBrandId(draftPrefill.brandId);
       setModel(draftPrefill.series ?? '');
       setCode(draftPrefill.code);
       setDiagnosis(draftPrefill.diagnosis);
       setShowForm(true);
     }
-  }, [draftPrefill]);
+  }, [draftPrefill, readOnly]);
 
   const selectedBrandSeries = useMemo(
     () => brandMap[brandId]?.series ?? [],
@@ -87,7 +89,7 @@ export function ServiceLog({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!siteName.trim() || !diagnosis.trim()) return;
+    if (readOnly || !siteName.trim() || !diagnosis.trim()) return;
 
     onAdd({
       date: new Date().toISOString().slice(0, 10),
@@ -169,18 +171,28 @@ export function ServiceLog({
               {isFr ? 'Exporter CSV' : 'تصدير CSV'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] sm:h-9 sm:flex-initial"
-          >
-            <Plus className="h-4 w-4" />
-            {isFr ? 'Nouvelle intervention' : 'تسجيل صيانة جديدة'}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] sm:h-9 sm:flex-initial"
+            >
+              <Plus className="h-4 w-4" />
+              {isFr ? 'Nouvelle intervention' : 'تسجيل صيانة جديدة'}
+            </button>
+          )}
         </div>
       </div>
 
-      {showForm && (
+      {readOnly && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+          {isFr
+            ? 'Mode lecture seule — l’ajout, la modification et la suppression des fiches sont réservés aux administrateurs.'
+            : 'وضع القراءة فقط — إضافة وتعديل وحذف سجلات الصيانة متاحة للإدارة فقط.'}
+        </div>
+      )}
+
+      {!readOnly && showForm && (
         <form
           onSubmit={handleSubmit}
           className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0f1724]"
@@ -377,18 +389,24 @@ export function ServiceLog({
             {isFr ? 'Aucune intervention enregistrée' : 'سجل الصيانة فارغ حالياً'}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500 dark:text-slate-400">
-            {isFr
+            {readOnly
+              ? isFr
+                ? 'Aucune fiche d’intervention n’a encore été publiée par l’administration.'
+                : 'لم تقم الإدارة بنشر أي سجل صيانة حتى الآن.'
+              : isFr
               ? 'Ajoutez votre première intervention ici ou utilisez le bouton « Consigner » depuis une fiche code erreur.'
               : 'سجّل أول عملية فحص أو إصلاح هنا، أو اضغط «تسجيل في السجل» مباشرة من داخل أي كود عطل في الدليل.'}
           </p>
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
-          >
-            <Plus className="h-4 w-4" />
-            {isFr ? 'Ajouter la première fiche' : 'إضافة أول سجل'}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
+            >
+              <Plus className="h-4 w-4" />
+              {isFr ? 'Ajouter la première fiche' : 'إضافة أول سجل'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
@@ -428,27 +446,35 @@ export function ServiceLog({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <select
-                    value={entry.status}
-                    onChange={(e) =>
-                      onUpdateStatus(entry.id, e.target.value as ServiceLogEntry['status'])
-                    }
-                    className={`h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 ${
-                      STATUS_COLOR[entry.status]
-                    }`}
-                  >
-                    <option value="resolved">{statusLabel('resolved')}</option>
-                    <option value="waiting_parts">{statusLabel('waiting_parts')}</option>
-                    <option value="follow_up">{statusLabel('follow_up')}</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(entry.id)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
-                    aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {readOnly ? (
+                    <span className={`text-xs font-semibold ${STATUS_COLOR[entry.status]}`}>
+                      {statusLabel(entry.status)}
+                    </span>
+                  ) : (
+                    <>
+                      <select
+                        value={entry.status}
+                        onChange={(e) =>
+                          onUpdateStatus(entry.id, e.target.value as ServiceLogEntry['status'])
+                        }
+                        className={`h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 ${
+                          STATUS_COLOR[entry.status]
+                        }`}
+                      >
+                        <option value="resolved">{statusLabel('resolved')}</option>
+                        <option value="waiting_parts">{statusLabel('waiting_parts')}</option>
+                        <option value="follow_up">{statusLabel('follow_up')}</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(entry.id)}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                        aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}
@@ -464,7 +490,9 @@ export function ServiceLog({
                   <th className="px-4 py-3 font-semibold">{isFr ? 'Marque & Code' : 'الماركة والكود'}</th>
                   <th className="px-4 py-3 font-semibold">{isFr ? 'Diagnostic & Action' : 'التشخيص والإجراء'}</th>
                   <th className="px-4 py-3 font-semibold">{isFr ? 'Statut' : 'الحالة'}</th>
-                  <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
+                  {!readOnly && (
+                    <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -498,30 +526,38 @@ export function ServiceLog({
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <select
-                        value={entry.status}
-                        onChange={(e) =>
-                          onUpdateStatus(entry.id, e.target.value as ServiceLogEntry['status'])
-                        }
-                        className={`rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-semibold dark:border-slate-700 ${
-                          STATUS_COLOR[entry.status]
-                        }`}
-                      >
-                        <option value="resolved">{statusLabel('resolved')}</option>
-                        <option value="waiting_parts">{statusLabel('waiting_parts')}</option>
-                        <option value="follow_up">{statusLabel('follow_up')}</option>
-                      </select>
+                      {readOnly ? (
+                        <span className={`text-xs font-semibold ${STATUS_COLOR[entry.status]}`}>
+                          {statusLabel(entry.status)}
+                        </span>
+                      ) : (
+                        <select
+                          value={entry.status}
+                          onChange={(e) =>
+                            onUpdateStatus(entry.id, e.target.value as ServiceLogEntry['status'])
+                          }
+                          className={`rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-semibold dark:border-slate-700 ${
+                            STATUS_COLOR[entry.status]
+                          }`}
+                        >
+                          <option value="resolved">{statusLabel('resolved')}</option>
+                          <option value="waiting_parts">{statusLabel('waiting_parts')}</option>
+                          <option value="follow_up">{statusLabel('follow_up')}</option>
+                        </select>
+                      )}
                     </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => onDelete(entry.id)}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400"
-                        aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </td>
+                    {!readOnly && (
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => onDelete(entry.id)}
+                          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                          aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
