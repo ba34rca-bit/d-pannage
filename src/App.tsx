@@ -1417,7 +1417,7 @@ export default function App() {
                     <div className="flex items-end justify-between gap-2">
                       <div>
                         <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-                          {isFr ? 'Guide des codes erreur CVC' : 'دليل أكواد أعطال التكييف'}
+                          {isFr ? 'Guide des codes erreur AC' : 'دليل أكواد أعطال التكييف'}
                         </h1>
                         <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
                           {isFr
