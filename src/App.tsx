@@ -76,7 +76,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
-import { BrandBrowserBar } from './components/BrandBrowserBar';
+import { BrandBrowserBar, getBrandInitials } from './components/BrandBrowserBar';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -145,6 +145,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
+  const [browseStep, setBrowseStep] = useState<'brands' | 'codes'>('brands');
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [severityFilter, setSeverityFilter] = useState<'all' | SeverityLevel>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
@@ -840,6 +841,7 @@ export default function App() {
       if (brandFilter === id) {
         setBrandFilter('all');
         setSeriesFilter('all');
+        setBrowseStep('brands');
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
@@ -976,6 +978,19 @@ export default function App() {
     }
     return counts;
   }, [allErrorCodes]);
+
+  // Code counts per series inside the currently selected brand
+  const seriesCodeCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (brandFilter === 'all') return counts;
+    for (const c of allErrorCodes) {
+      if (c.brandId === brandFilter && c.series?.trim()) {
+        const key = c.series.trim().toLowerCase();
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [brandFilter, allErrorCodes]);
 
   // Filtered Error Codes
   const filteredCodes = useMemo(() => {
@@ -1222,13 +1237,37 @@ export default function App() {
     }
   };
 
+  const handleEnterBrand = (id: string) => {
+    setBrandFilter(id);
+    setSeriesFilter('all');
+    setSearchQuery('');
+    setCategoryFilter('all');
+    setSeverityFilter('all');
+    setOnlyBookmarks(false);
+    setBrowseStep('codes');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBackToBrands = () => {
+    setBrowseStep('brands');
+    setBrandFilter('all');
+    setSeriesFilter('all');
+    setSearchQuery('');
+    setCategoryFilter('all');
+    setSeverityFilter('all');
+    setOnlyBookmarks(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleResetFilters = () => {
     setSearchQuery('');
-    setBrandFilter('all');
     setSeriesFilter('all');
     setCategoryFilter('all');
     setSeverityFilter('all');
     setOnlyBookmarks(false);
+    if (browseStep !== 'codes') {
+      setBrandFilter('all');
+    }
   };
 
   const hasActiveFilters =
@@ -1238,6 +1277,16 @@ export default function App() {
     categoryFilter !== 'all' ||
     severityFilter !== 'all' ||
     onlyBookmarks;
+
+  const showCodesList =
+    browseStep === 'codes' ||
+    searchQuery.trim() !== '' ||
+    categoryFilter !== 'all' ||
+    severityFilter !== 'all' ||
+    onlyBookmarks;
+
+  const activeBrand = brandFilter !== 'all' ? brandMap[brandFilter] : undefined;
+  const BackChevron = isFr ? ChevronLeft : ChevronRight;
 
   return (
     <div className="flex min-h-[100dvh] bg-[#f1f5f9] text-slate-900 dark:bg-[#090e17] dark:text-slate-100">
@@ -1254,6 +1303,9 @@ export default function App() {
         profile={profile}
         onOpenBookmarks={() => {
           setActiveView('codes');
+          setBrandFilter('all');
+          setSeriesFilter('all');
+          setBrowseStep('codes');
           setOnlyBookmarks(true);
         }}
         onLogout={handleLogout}
@@ -1358,203 +1410,368 @@ export default function App() {
         <main className="flex-1 pb-24 lg:pb-0">
           {activeView === 'codes' && (
             <div className="grid min-h-[calc(100dvh-4rem)] xl:grid-cols-12">
-              <div className="flex min-w-0 flex-col space-y-4 p-3.5 sm:p-6 xl:col-span-7">
-                {/* Page Title & Count */}
-                <div className="flex items-end justify-between gap-2">
-                  <div>
-                    <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-                      {isFr ? 'Guide des codes erreur CVC' : 'دليل أكواد أعطال التكييف'}
-                    </h1>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
-                      {isFr
-                        ? 'Choisissez une marque librement ou recherchez directement un code.'
-                        : 'اختر الماركة بحرية من القائمة أو ابحث مباشرة برقم الكود.'}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
-                    {isFr
-                      ? `${filteredCodes.length} / ${allErrorCodes.length}`
-                      : `${filteredCodes.length} من ${allErrorCodes.length}`}
-                  </div>
-                </div>
+              <div className="flex min-w-0 flex-col space-y-3.5 p-3.5 sm:space-y-4 sm:p-6 xl:col-span-7">
+                {!showCodesList ? (
+                  <>
+                    {/* Step 1: Clean Title & Quick Direct Search */}
+                    <div className="flex items-end justify-between gap-2">
+                      <div>
+                        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
+                          {isFr ? 'Guide des codes erreur CVC' : 'دليل أكواد أعطال التكييف'}
+                        </h1>
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
+                          {isFr
+                            ? 'Appuyez sur une marque pour ouvrir directement sa liste de codes.'
+                            : 'اضغط على أي ماركة للدخول مباشرةً إلى قائمة أعطالها.'}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
+                        {isFr ? `${allErrorCodes.length} codes` : `${allErrorCodes.length} كود`}
+                      </div>
+                    </div>
 
-                {/* Prominent Search + Quick Filter Strip */}
-                <div className="card-elevated space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
-                  <div className="relative">
-                    <Search
-                      className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
-                        isFr ? 'left-3.5' : 'right-3.5'
-                      }`}
+                    {/* Prominent Search + Quick Shortcuts */}
+                    <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
+                      <div className="relative">
+                        <Search
+                          className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
+                            isFr ? 'left-3.5' : 'right-3.5'
+                          }`}
+                        />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder={
+                            isFr
+                              ? 'Rechercher un code (E1, CH05, U4) ou une panne...'
+                              : 'ابحث مباشرة بالكود (E1, CH05, U4) أو وصف العطل...'
+                          }
+                          className={`h-11 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 ${
+                            isFr ? 'pl-10 pr-10' : 'pr-10 pl-10'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOnlyBookmarks(true);
+                            setBrowseStep('codes');
+                          }}
+                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-all hover:bg-white active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          <Bookmark className="h-3.5 w-3.5" />
+                          {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeverityFilter('critical');
+                            setBrowseStep('codes');
+                          }}
+                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-red-700 transition-all hover:bg-red-50 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-red-400"
+                        >
+                          {getSeverityLabel('critical', lang)}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeverityFilter('warning');
+                            setBrowseStep('codes');
+                          }}
+                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-amber-700 transition-all hover:bg-amber-50 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-amber-400"
+                        >
+                          {getSeverityLabel('warning', lang)}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Direct-Entry Brands Grid */}
+                    <BrandBrowserBar
+                      brands={allBrands}
+                      codeCountByBrand={codeCountByBrand}
+                      totalCodes={allErrorCodes.length}
+                      onEnterBrand={handleEnterBrand}
                     />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={
-                        isFr
-                          ? 'Rechercher un code (E1, CH05, U4) ou une panne...'
-                          : 'ابحث بالكود (E1, CH05, U4) أو وصف العطل...'
-                      }
-                      className={`h-11 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 ${
-                        isFr ? 'pl-10 pr-10' : 'pr-10 pl-10'
-                      }`}
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label={isFr ? 'Effacer la recherche' : 'مسح البحث'}
-                        className={`absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
-                          isFr ? 'right-2' : 'left-2'
-                        }`}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Tactile Quick Severity & Bookmark Strip */}
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSeverityFilter('all');
-                        setOnlyBookmarks(false);
-                      }}
-                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                        severityFilter === 'all' && !onlyBookmarks
-                          ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                      }`}
-                    >
-                      {isFr ? 'Tous' : 'الكل'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSeverityFilter((v) => (v === 'critical' ? 'all' : 'critical'))}
-                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                        severityFilter === 'critical'
-                          ? 'border-red-600 bg-red-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-red-700 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-900 dark:text-red-400'
-                      }`}
-                    >
-                      {getSeverityLabel('critical', lang)}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSeverityFilter((v) => (v === 'warning' ? 'all' : 'warning'))}
-                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                        severityFilter === 'warning'
-                          ? 'border-amber-600 bg-amber-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-amber-700 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-900 dark:text-amber-400'
-                      }`}
-                    >
-                      {getSeverityLabel('warning', lang)}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setOnlyBookmarks((v) => !v)}
-                      className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                        onlyBookmarks
-                          ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                      }`}
-                    >
-                      <Bookmark
-                        className="h-3.5 w-3.5"
-                        fill={onlyBookmarks ? 'currentColor' : 'none'}
-                      />
-                      {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
-                    </button>
-
-                    {hasActiveFilters && (
-                      <button
-                        type="button"
-                        onClick={handleResetFilters}
-                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        {isFr ? 'Réinit.' : 'مسح'}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Horizontal Category Strip */}
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
-                    <button
-                      type="button"
-                      onClick={() => setCategoryFilter('all')}
-                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                        categoryFilter === 'all'
-                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {isFr ? 'Toutes catégories' : 'كل التصنيفات'}
-                    </button>
-                    {CATEGORIES.map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)}
-                        className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                          categoryFilter === cat.id
-                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                            : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {getCategoryLabel(cat, lang)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Visible Brands & Series Picker Grid */}
-                <BrandBrowserBar
-                  brands={allBrands}
-                  selectedBrandId={brandFilter}
-                  selectedSeries={seriesFilter}
-                  availableSeries={availableSeries}
-                  codeCountByBrand={codeCountByBrand}
-                  totalCodes={allErrorCodes.length}
-                  onSelectBrand={(id) => {
-                    setBrandFilter(id);
-                    setSeriesFilter('all');
-                  }}
-                  onSelectSeries={(s) => setSeriesFilter(s)}
-                />
-
-                {/* Results Section */}
-                {filteredCodes.length === 0 ? (
-                  <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-[#0f1724]">
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                      {onlyBookmarks
-                        ? isFr
-                          ? 'Aucun code enregistré en favori.'
-                          : 'لم تقم بحفظ أي كود عطل بعد.'
-                        : isFr
-                        ? 'Aucun code ne correspond à votre recherche.'
-                        : 'لا توجد أكواد مطابقة لخيارات البحث الحالية.'}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {isFr
-                        ? 'Effacez les filtres ou sélectionnez une autre marque ci-dessus.'
-                        : 'جرّب مسح الفلاتر أو اختيار ماركة أخرى من القائمة أعلاه.'}
-                    </p>
-                    {hasActiveFilters && (
-                      <button
-                        type="button"
-                        onClick={handleResetFilters}
-                        className="mt-4 inline-flex min-h-[42px] items-center rounded-xl bg-[#0b63ce] px-5 text-xs font-semibold text-white hover:bg-[#094fa6]"
-                      >
-                        {isFr ? 'Afficher tous les codes' : 'عرض جميع الأكواد'}
-                      </button>
-                    )}
-                  </div>
+                  </>
                 ) : (
+                  <>
+                    {/* Step 2: Entered Brand / Codes List Header with Back Button */}
+                    <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleBackToBrands}
+                          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] hover:text-[#0b63ce] active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+                        >
+                          <BackChevron className="h-4 w-4" />
+                          <span>{isFr ? 'Marques' : 'الماركات'}</span>
+                        </button>
+
+                        {activeBrand ? (
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <span className="code-ltr flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-xs font-extrabold text-white">
+                              {getBrandInitials(activeBrand)}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
+                                {getBrandDisplayName(activeBrand, lang, activeBrand.id)}
+                              </h1>
+                              <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                                {isFr
+                                  ? `${filteredCodes.length} code${filteredCodes.length > 1 ? 's' : ''}`
+                                  : `${filteredCodes.length} كود`}
+                                {activeBrand.codeFormatHint ? ` · ${activeBrand.codeFormatHint}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="min-w-0 flex-1">
+                            <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
+                              {onlyBookmarks
+                                ? isFr
+                                  ? 'Codes favoris'
+                                  : 'الأكواد المحفوظة'
+                                : isFr
+                                ? 'Toutes les marques'
+                                : 'جميع الماركات'}
+                            </h1>
+                            <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                              {isFr
+                                ? `${filteredCodes.length} / ${allErrorCodes.length} codes`
+                                : `${filteredCodes.length} من ${allErrorCodes.length} كود`}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Visible Series Chips with Counts inside the entered brand */}
+                      {activeBrand && availableSeries.length > 0 && (
+                        <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800/80">
+                          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            <Layers className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
+                            <span>
+                              {isFr ? 'Filtrer par série' : 'اختر السلسلة'}
+                            </span>
+                          </div>
+                          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setSeriesFilter('all')}
+                              className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors active:scale-[0.98] ${
+                                seriesFilter === 'all'
+                                  ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                              }`}
+                            >
+                              {isFr
+                                ? `Toutes (${codeCountByBrand[activeBrand.id] ?? 0})`
+                                : `الكل (${codeCountByBrand[activeBrand.id] ?? 0})`}
+                            </button>
+                            {availableSeries.map((s) => {
+                              const isSeriesActive = seriesFilter === s;
+                              const sCount = seriesCodeCounts[s.trim().toLowerCase()] ?? 0;
+                              return (
+                                <button
+                                  key={s}
+                                  type="button"
+                                  onClick={() => setSeriesFilter(s)}
+                                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors active:scale-[0.98] ${
+                                    isSeriesActive
+                                      ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                                  }`}
+                                >
+                                  {s} <span className="code-ltr font-medium opacity-70">{sCount}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Compact Search + Filters inside the entered list */}
+                    <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-[#0f1724] sm:p-3.5">
+                      <div className="relative">
+                        <Search
+                          className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
+                            isFr ? 'left-3.5' : 'right-3.5'
+                          }`}
+                        />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder={
+                            activeBrand
+                              ? isFr
+                                ? `Rechercher dans ${getBrandDisplayName(activeBrand, lang)}...`
+                                : `ابحث داخل ${getBrandDisplayName(activeBrand, lang)}...`
+                              : isFr
+                              ? 'Rechercher un code (E1, CH05, U4) ou une panne...'
+                              : 'ابحث بالكود (E1, CH05, U4) أو وصف العطل...'
+                          }
+                          className={`h-10 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 ${
+                            isFr ? 'pl-10 pr-10' : 'pr-10 pl-10'
+                          }`}
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label={isFr ? 'Effacer la recherche' : 'مسح البحث'}
+                            className={`absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
+                              isFr ? 'right-2' : 'left-2'
+                            }`}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeverityFilter('all');
+                            setOnlyBookmarks(false);
+                          }}
+                          className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                            severityFilter === 'all' && !onlyBookmarks
+                              ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                          }`}
+                        >
+                          {isFr ? 'Tous' : 'الكل'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSeverityFilter((v) => (v === 'critical' ? 'all' : 'critical'))}
+                          className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                            severityFilter === 'critical'
+                              ? 'border-red-600 bg-red-600 text-white'
+                              : 'border-slate-200 bg-slate-50 text-red-700 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-900 dark:text-red-400'
+                          }`}
+                        >
+                          {getSeverityLabel('critical', lang)}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSeverityFilter((v) => (v === 'warning' ? 'all' : 'warning'))}
+                          className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                            severityFilter === 'warning'
+                              ? 'border-amber-600 bg-amber-600 text-white'
+                              : 'border-slate-200 bg-slate-50 text-amber-700 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-900 dark:text-amber-400'
+                          }`}
+                        >
+                          {getSeverityLabel('warning', lang)}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setOnlyBookmarks((v) => !v)}
+                          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                            onlyBookmarks
+                              ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                          }`}
+                        >
+                          <Bookmark
+                            className="h-3.5 w-3.5"
+                            fill={onlyBookmarks ? 'currentColor' : 'none'}
+                          />
+                          {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
+                        </button>
+
+                        {(searchQuery.trim() !== '' ||
+                          seriesFilter !== 'all' ||
+                          categoryFilter !== 'all' ||
+                          severityFilter !== 'all' ||
+                          onlyBookmarks) && (
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            {isFr ? 'Réinit.' : 'مسح'}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 dark:border-slate-800/80">
+                        <button
+                          type="button"
+                          onClick={() => setCategoryFilter('all')}
+                          className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                            categoryFilter === 'all'
+                              ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {isFr ? 'Toutes catégories' : 'كل التصنيفات'}
+                        </button>
+                        {CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)}
+                            className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                              categoryFilter === cat.id
+                                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {getCategoryLabel(cat, lang)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Results Section */}
+                    {filteredCodes.length === 0 ? (
+                      <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-[#0f1724]">
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                          {onlyBookmarks
+                            ? isFr
+                              ? 'Aucun code enregistré en favori.'
+                              : 'لم تقم بحفظ أي كود عطل بعد.'
+                            : isFr
+                            ? 'Aucun code ne correspond à votre recherche.'
+                            : 'لا توجد أكواد مطابقة لخيارات البحث الحالية.'}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          {isFr
+                            ? 'Effacez les filtres ou revenez à la liste des marques.'
+                            : 'جرّب مسح الفلاتر أو العودة لاختيار ماركة أخرى.'}
+                        </p>
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                          {hasActiveFilters && (
+                            <button
+                              type="button"
+                              onClick={handleResetFilters}
+                              className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              {isFr ? 'Effacer les filtres' : 'مسح الفلاتر'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleBackToBrands}
+                            className="inline-flex min-h-[40px] items-center rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
+                          >
+                            {isFr ? 'Retour aux marques' : 'العودة للماركات'}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
                   <>
                     {/* Mobile Card List (elevated individual cards with generous touch targets) */}
                     <div className="space-y-2.5 md:hidden">
@@ -1777,7 +1994,9 @@ export default function App() {
                         </table>
                       </div>
                     </>
-                  )}
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">
@@ -1937,7 +2156,13 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveView(item.id)}
+                onClick={() => {
+                  if (item.id === 'codes' && activeView === 'codes' && showCodesList) {
+                    handleBackToBrands();
+                  } else {
+                    setActiveView(item.id);
+                  }
+                }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                   isActive
                     ? 'text-[#0b63ce] dark:text-blue-400'
