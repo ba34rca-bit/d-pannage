@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -57,6 +59,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  logFirestoreError,
   OperationType,
 } from './firebase';
 import { Sidebar } from './components/Sidebar';
@@ -88,6 +91,8 @@ const DEFAULT_SETTINGS: PublicSettings = {
 
 export default function App() {
   const { lang, isFr } = useLanguage();
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const viewTitles: Record<AppView, string> = useMemo(
     () => ({
@@ -106,6 +111,7 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -289,12 +295,20 @@ export default function App() {
     return existingData;
   }, []);
 
+  // Handle redirect result if returning from mobile Google redirect login
+  useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      setAuthError(mapAuthErrorLocalized(err, langRef.current));
+    });
+  }, []);
+
   // Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
         setProfile(null);
+        setProfileLoadError(null);
         setAdminUsers([]);
         setServiceLogs([]);
         setCustomBrands([]);
@@ -305,12 +319,18 @@ export default function App() {
       }
 
       setProfileLoading(true);
+      setProfileLoadError(null);
       try {
         const loadedProfile = await ensureUserProfile(user);
         setProfile(loadedProfile);
       } catch (err) {
         console.error('Failed to load profile:', err);
         setProfile(null);
+        setProfileLoadError(
+          langRef.current === 'fr'
+            ? 'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet et réessayez.'
+            : 'تعذر تحميل بيانات حسابك من الخادم. تحقق من الاتصال بالإنترنت ثم اضغط «إعادة المحاولة».'
+        );
       } finally {
         setProfileLoading(false);
         setAuthReady(true);
@@ -328,10 +348,11 @@ export default function App() {
       (snap) => {
         if (snap.exists()) {
           setProfile(snap.data() as UserProfile);
+          setProfileLoadError(null);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${currentUid}`);
+        logFirestoreError(error, OperationType.GET, `users/${currentUid}`);
       }
     );
     return unsub;
@@ -366,7 +387,7 @@ export default function App() {
         setCustomBrands(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
+        logFirestoreError(error, OperationType.LIST, path);
       }
     );
     return unsub;
@@ -407,7 +428,7 @@ export default function App() {
         setCustomCodes(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
+        logFirestoreError(error, OperationType.LIST, path);
       }
     );
     return unsub;
@@ -446,7 +467,7 @@ export default function App() {
         setServiceLogs(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
+        logFirestoreError(error, OperationType.LIST, path);
       }
     );
     return unsub;
@@ -463,7 +484,7 @@ export default function App() {
         setAdminUsers(snap.docs.map((d) => d.data() as UserProfile));
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
+        logFirestoreError(error, OperationType.LIST, path);
       }
     );
     return unsub;
@@ -523,9 +544,42 @@ export default function App() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(mapAuthErrorLocalized(err, lang));
+      const code = (err as { code?: string })?.code ?? '';
+      // On mobile browsers or installed PWAs where popups are blocked, fall back to redirect
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAuthError(mapAuthErrorLocalized(redirectErr, lang));
+        }
+      } else {
+        setAuthError(mapAuthErrorLocalized(err, lang));
+      }
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleRetryProfileLoad = async () => {
+    if (!firebaseUser) return;
+    setProfileLoading(true);
+    setProfileLoadError(null);
+    try {
+      const loadedProfile = await ensureUserProfile(firebaseUser);
+      setProfile(loadedProfile);
+    } catch (err) {
+      console.error('Retry profile load failed:', err);
+      setProfileLoadError(
+        lang === 'fr'
+          ? 'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet.'
+          : 'تعذر تحميل بيانات حسابك. تحقق من اتصال الإنترنت وأعد المحاولة.'
+      );
+    } finally {
+      setProfileLoading(false);
     }
   };
 
@@ -913,6 +967,46 @@ export default function App() {
           <p className="mt-3 text-sm font-medium text-slate-600 dark:text-slate-400">
             {isFr ? 'Vérification du compte...' : 'جاري التحقق من حالة الحساب...'}
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Profile load failure gate (avoids silently bouncing authenticated admin back to sign-in)
+  if (firebaseUser && !profile && profileLoadError) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#f4f6f9] p-4 dark:bg-[#0b111a]">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-[#0f1724]">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#0b63ce] text-base font-bold text-white">
+            {isFr ? 'T' : 'ت'}
+          </span>
+          <h1 className="mt-4 text-base font-bold text-slate-900 dark:text-slate-100">
+            {isFr ? 'Problème de connexion au compte' : 'تعذر تحميل بيانات الحساب'}
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            {profileLoadError}
+          </p>
+          <p className="code-ltr mt-2 text-[11px] font-medium text-slate-500">
+            {firebaseUser.email}
+          </p>
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={handleRetryProfileLoad}
+              disabled={profileLoading}
+              className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-60"
+            >
+              {isFr ? 'Réessayer' : 'إعادة المحاولة'}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={authBusy}
+              className="flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              {isFr ? 'Déconnexion' : 'خروج'}
+            </button>
+          </div>
         </div>
       </div>
     );

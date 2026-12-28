@@ -381,6 +381,20 @@ export function AuthGate({
           )}
 
           <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f1724] sm:mt-7 sm:p-6">
+            {typeof navigator !== 'undefined' &&
+              /FBAN|FBAV|Instagram|WhatsApp|Telegram|Line|Snapchat|MicroMessenger|wv\)/i.test(
+                navigator.userAgent || ''
+              ) && (
+                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  <strong className="font-bold">
+                    {isFr ? 'Conseil mobile : ' : 'تنبيه لمستخدمي الهاتف: '}
+                  </strong>
+                  {isFr
+                    ? 'Vous utilisez un navigateur intégré (WhatsApp/Facebook…). Pour éviter une page blanche lors de la connexion Google, appuyez sur le menu (⋮) puis « Ouvrir dans Chrome / Safari ».'
+                    : 'أنت تفتح التطبيق داخل متصفح داخلي (مثل واتساب أو فيسبوك). لتجنب الصفحة البيضاء عند الدخول بحساب Google، اضغط على القائمة (⋮) ثم اختر «فتح في المتصفح Chrome / Safari».'}
+                </div>
+              )}
+
             {displayedError && (
               <div className="mb-4 rounded-lg border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
                 {displayedError}

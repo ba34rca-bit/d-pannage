@@ -148,10 +148,11 @@ export function getComponentDesc(comp: ComponentMeta, lang: AppLanguage): string
 
 export function mapAuthErrorLocalized(err: unknown, lang: AppLanguage): string {
   const code = (err as { code?: string })?.code ?? '';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   if (lang === 'fr') {
     switch (code) {
       case 'auth/operation-not-allowed':
-        return 'L’inscription par e-mail n’est pas disponible actuellement. Veuillez continuer avec Google.';
+        return 'Cette méthode de connexion n’est pas activée. Veuillez continuer avec Google.';
       case 'auth/email-already-in-use':
         return 'Cette adresse e-mail est déjà utilisée. Essayez de vous connecter.';
       case 'auth/invalid-credential':
@@ -163,16 +164,28 @@ export function mapAuthErrorLocalized(err: unknown, lang: AppLanguage): string {
       case 'auth/invalid-email':
         return 'Format d’adresse e-mail invalide.';
       case 'auth/popup-closed-by-user':
-        return 'La fenêtre de connexion a été fermée avant la fin.';
+      case 'auth/cancelled-popup-request':
+        return 'La fenêtre de connexion a été fermée avant la fin. Veuillez réessayer.';
+      case 'auth/popup-blocked':
+        return 'Le navigateur a bloqué la fenêtre de connexion Google. Autorisez les pop-ups ou ouvrez le site dans Chrome/Safari.';
+      case 'auth/unauthorized-domain':
+        return `Ce domaine (${hostname}) n’est pas encore autorisé pour la connexion Firebase. Ajoutez-le dans Firebase Authentication → Authorized domains.`;
+      case 'auth/operation-not-supported-in-this-environment':
+      case 'auth/web-storage-unsupported':
+        return 'Ce navigateur intégré ne prend pas en charge la connexion Google. Appuyez sur le menu (⋮) puis choisissez « Ouvrir dans Chrome / Safari ».';
+      case 'auth/network-request-failed':
+        return 'Échec de connexion au serveur d’authentification. Vérifiez votre réseau (Wi-Fi / 4G) puis réessayez.';
       case 'auth/too-many-requests':
         return 'Trop de tentatives. Veuillez patienter avant de réessayer.';
       default:
-        return 'Impossible de terminer l’opération. Vérifiez votre connexion Internet.';
+        return code
+          ? `Impossible de terminer la connexion (${code}).`
+          : 'Impossible de terminer l’opération. Veuillez réessayer.';
     }
   }
   switch (code) {
     case 'auth/operation-not-allowed':
-      return 'التسجيل بالبريد الإلكتروني غير متاح حالياً. يرجى المتابعة بحساب Google.';
+      return 'طريقة الدخول هذه غير مفعلة حالياً. يرجى المتابعة بحساب Google.';
     case 'auth/email-already-in-use':
       return 'هذا البريد الإلكتروني مسجل مسبقاً. جرّب تسجيل الدخول.';
     case 'auth/invalid-credential':
@@ -184,11 +197,23 @@ export function mapAuthErrorLocalized(err: unknown, lang: AppLanguage): string {
     case 'auth/invalid-email':
       return 'صيغة البريد الإلكتروني غير صحيحة.';
     case 'auth/popup-closed-by-user':
-      return 'تم إغلاق نافذة تسجيل الدخول قبل الإكمال.';
+    case 'auth/cancelled-popup-request':
+      return 'تم إغلاق نافذة تسجيل الدخول قبل الإكمال. يرجى المحاولة مجدداً.';
+    case 'auth/popup-blocked':
+      return 'حظر متصفح الهاتف نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة أو افتح الرابط في Chrome أو Safari.';
+    case 'auth/unauthorized-domain':
+      return `هذا النطاق (${hostname}) غير مضاف بعد في قائمة النطاقات المصرح بها في Firebase Authentication (Authorized domains).`;
+    case 'auth/operation-not-supported-in-this-environment':
+    case 'auth/web-storage-unsupported':
+      return 'المتصفح الداخلي داخل هذا التطبيق لا يدعم تسجيل الدخول بحساب Google. اضغط على القائمة (⋮) واختر «فتح في المتصفح Chrome / Safari».';
+    case 'auth/network-request-failed':
+      return 'تعذر الوصول إلى خادم تسجيل الدخول. تحقق من الإنترنت (Wi-Fi أو 4G) وأعد المحاولة.';
     case 'auth/too-many-requests':
       return 'محاولات كثيرة متتالية. انتظر قليلاً ثم أعد المحاولة.';
     default:
-      return 'تعذر إتمام العملية. تحقق من الاتصال بالإنترنت وأعد المحاولة.';
+      return code
+        ? `تعذر إتمام تسجيل الدخول (${code}).`
+        : 'تعذر إتمام العملية. يرجى إعادة المحاولة.';
   }
 }
 
