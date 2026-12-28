@@ -1,0 +1,384 @@
+import {
+  Bookmark,
+  Check,
+  ClipboardPlus,
+  Printer,
+  RotateCcw,
+  ShieldAlert,
+  Wrench,
+  X,
+  Copy,
+} from 'lucide-react';
+import { useState } from 'react';
+import type { ErrorCode } from '../types';
+import { BRAND_MAP, CATEGORY_MAP, SEVERITY_META } from '../data/brands';
+import { useLanguage } from '../contexts/LanguageContext';
+import {
+  getBrandDisplayName,
+  getCategoryLabel,
+  getSeverityLabel,
+  translateUnitType,
+} from '../data/translations';
+import { getLocalizedErrorCode } from '../data/errorCodesFr';
+
+interface ErrorCodeDetailProps {
+  errorCode: ErrorCode;
+  isBookmarked: boolean;
+  onToggleBookmark: (id: string) => void;
+  checkedSteps: number[];
+  onToggleStep: (codeId: string, stepIndex: number) => void;
+  onResetSteps: (codeId: string) => void;
+  note: string;
+  onSaveNote: (codeId: string, text: string) => void;
+  onLogJob: (errorCode: ErrorCode) => void;
+  onClose?: () => void;
+  isModal?: boolean;
+}
+
+export function ErrorCodeDetail({
+  errorCode,
+  isBookmarked,
+  onToggleBookmark,
+  checkedSteps,
+  onToggleStep,
+  onResetSteps,
+  note,
+  onSaveNote,
+  onLogJob,
+  onClose,
+  isModal = false,
+}: ErrorCodeDetailProps) {
+  const { lang, isFr } = useLanguage();
+  const [copied, setCopied] = useState(false);
+
+  const code = getLocalizedErrorCode(errorCode, lang);
+  const brand = BRAND_MAP[code.brandId];
+  const category = CATEGORY_MAP[code.category];
+  const severity = SEVERITY_META[code.severity];
+  const brandLabel = getBrandDisplayName(brand, lang, code.brandId);
+  const categoryLabel = getCategoryLabel(category, lang, code.category);
+  const severityLabel = getSeverityLabel(code.severity, lang);
+
+  const completedCount = checkedSteps.length;
+  const totalSteps = code.checkSteps.length;
+  const progressPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
+
+  const handleCopySummary = () => {
+    const text = isFr
+      ? [
+          `[${brandLabel}] Code erreur : ${code.code}`,
+          `Titre : ${code.title}`,
+          `Catégorie : ${categoryLabel} · Gravité : ${severityLabel}`,
+          `Description : ${code.summary}`,
+          `Étapes de contrôle :`,
+          ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
+          `Sécurité : ${code.safetyNote}`,
+        ].join('\n')
+      : [
+          `[${brandLabel}] كود العطل: ${code.code}`,
+          `العنوان: ${code.title}`,
+          `التصنيف: ${categoryLabel} · الخطورة: ${severityLabel}`,
+          `الشرح: ${code.summary}`,
+          `أهم خطوات الفحص:`,
+          ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
+          `تنبيه سلامة: ${code.safetyNote}`,
+        ].join('\n');
+
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
+  return (
+    <article
+      className={`flex h-full flex-col bg-white dark:bg-[#0f1724] ${
+        isModal
+          ? 'rounded-xl border border-slate-200 dark:border-slate-800'
+          : isFr
+          ? 'border-l border-slate-200 dark:border-slate-800'
+          : 'border-r border-slate-200 dark:border-slate-800'
+      }`}
+    >
+      {/* Header */}
+      <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                {isFr ? brandLabel : `${brand?.nameAr ?? code.brandId} (${brand?.nameEn ?? ''})`}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{categoryLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span className={`font-semibold ${severity.textClass}`}>
+                {isFr ? `Gravité : ${severityLabel}` : `درجة الخطورة: ${severityLabel}`}
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-baseline gap-3">
+              <span className="code-ltr shrink-0 text-3xl font-bold tracking-tight text-[#0b63ce] dark:text-blue-400">
+                {code.code}
+              </span>
+              <h2 className="text-lg font-bold leading-snug text-slate-900 dark:text-slate-100">
+                {code.title}
+              </h2>
+            </div>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                {isFr ? 'Types : ' : 'الأنواع: '}
+                {code.unitTypes.map((t) => translateUnitType(t, lang)).join(isFr ? ', ' : '، ')}
+              </span>
+              {code.ledBlink && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {isFr ? 'Clignotement : ' : 'الوميض: '}
+                    {code.ledBlink}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              aria-label={isFr ? 'Fermer les détails' : 'إغلاق التفاصيل'}
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Action bar */}
+        <div className="no-print mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onLogJob(code)}
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+          >
+            <ClipboardPlus className="h-4 w-4" />
+            {isFr ? 'Consigner' : 'تسجيل في السجل'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleBookmark(code.id)}
+            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+              isBookmarked
+                ? 'border-[#0b63ce]/40 bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Bookmark className="h-3.5 w-3.5" fill={isBookmarked ? 'currentColor' : 'none'} />
+            {isBookmarked ? (isFr ? 'Enregistré' : 'محفوظ') : isFr ? 'Favori' : 'حفظ'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopySummary}
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            {copied ? (isFr ? 'Copié' : 'تم النسخ') : isFr ? 'Copier' : 'نسخ'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            {isFr ? 'Imprimer' : 'طباعة'}
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable body */}
+      <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+        <section>
+          <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+            {code.summary}
+          </p>
+        </section>
+
+        <section
+          className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-xs leading-relaxed ${severity.surfaceClass} ${severity.borderClass}`}
+        >
+          <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${severity.textClass}`} />
+          <div>
+            <span className={`font-semibold ${severity.textClass}`}>
+              {isFr ? 'Sécurité : ' : 'تنبيه سلامة: '}
+            </span>
+            <span className="text-slate-700 dark:text-slate-200">{code.safetyNote}</span>
+          </div>
+        </section>
+
+        {/* Reference Measurements Table */}
+        {code.measurements.length > 0 && (
+          <section>
+            <h3 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+              {isFr ? 'Mesures de référence' : 'القياسات المرجعية المطلوبة'}
+            </h3>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-start text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400">
+                  <tr>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {isFr ? 'Point de mesure' : 'نقطة القياس'}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {isFr ? 'Valeur normale' : 'القيمة الطبيعية'}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {isFr ? 'Appareil' : 'الأداة'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {code.measurements.map((m, idx) => (
+                    <tr key={idx}>
+                      <td className="px-3.5 py-2.5 font-medium text-slate-800 dark:text-slate-200">
+                        {m.label}
+                      </td>
+                      <td
+                        className={`code-ltr px-3.5 py-2.5 font-semibold text-[#0b63ce] dark:text-blue-400 ${
+                          isFr ? 'text-left' : 'text-right'
+                        }`}
+                      >
+                        {m.expectedValue}
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-2.5 text-slate-500 dark:text-slate-400">
+                        {m.tool}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* Probable Causes */}
+        <section>
+          <h3 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+            {isFr
+              ? 'Causes probables (par ordre de fréquence)'
+              : 'الأسباب المحتملة (مرتبة حسب الشيوع)'}
+          </h3>
+          <ol className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
+            {code.causes.map((cause, idx) => (
+              <li
+                key={idx}
+                className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300"
+              >
+                <span className="code-ltr mt-0.5 w-5 shrink-0 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <span>{cause}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Interactive Checklist */}
+        <section>
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {isFr ? 'Check-list de diagnostic terrain' : 'قائمة خطوات الفحص الميداني'}
+            </h3>
+            <div className="flex items-center gap-3">
+              <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
+                {completedCount}/{totalSteps}
+              </span>
+              {completedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onResetSteps(code.id)}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  {isFr ? 'Réinitialiser' : 'تصفير'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div
+              className={`h-full bg-[#0b63ce] transition-transform duration-200 ease-out dark:bg-blue-500 ${
+                isFr ? 'origin-left' : 'origin-right'
+              }`}
+              style={{ transform: `scaleX(${progressPct / 100})` }}
+            />
+          </div>
+
+          <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            {code.checkSteps.map((step, idx) => {
+              const isChecked = checkedSteps.includes(idx);
+              return (
+                <label
+                  key={idx}
+                  className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-sm transition-colors ${
+                    isChecked
+                      ? 'bg-slate-50 text-slate-400 line-through dark:bg-slate-900/60 dark:text-slate-500'
+                      : 'text-slate-800 hover:bg-slate-50/70 dark:text-slate-200 dark:hover:bg-slate-800/40'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => onToggleStep(code.id, idx)}
+                    className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#0b63ce] dark:border-slate-600"
+                  />
+                  <span className="leading-relaxed">{step}</span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Common replacement part */}
+        <section className="flex items-center justify-between gap-3 border-t border-slate-200 pt-4 text-xs dark:border-slate-800">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <Wrench className="h-3.5 w-3.5" />
+            {isFr ? 'Pièce / intervention courante :' : 'القطعة / الإجراء الأكثر شيوعاً:'}
+          </span>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">
+            {code.commonPart}
+          </span>
+        </section>
+
+        {/* Personal Note */}
+        <section className="no-print border-t border-slate-200 pt-4 dark:border-slate-800">
+          <label
+            htmlFor={`note-${code.id}`}
+            className="mb-2 block text-sm font-bold text-slate-900 dark:text-slate-100"
+          >
+            {isFr ? 'Mes notes terrain sur ce code' : 'ملاحظاتي الميدانية على هذا الكود'}
+          </label>
+          <textarea
+            id={`note-${code.id}`}
+            rows={3}
+            value={note}
+            onChange={(e) => onSaveNote(code.id, e.target.value)}
+            placeholder={
+              isFr
+                ? 'Notez vos observations ou retours d’expérience (sauvegarde automatique)...'
+                : 'اكتب ملاحظتك الفنية أو خبرتك السابقة مع هذا العطل (تُحفظ تلقائياً)...'
+            }
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-900"
+          />
+        </section>
+      </div>
+    </article>
+  );
+}

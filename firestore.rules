@@ -1,0 +1,264 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Helper Primitives ----------
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Verified bootstrapped owner email (never trusts unverified email claims)
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'ba34rca@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isActiveTechnician() {
+      return isAdmin() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidStringArray(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 400));
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'username', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'email', 'role', 'status', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 60
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.role in ['admin', 'technician']
+        && data.status in ['pending', 'active', 'suspended']
+        && isOptString(data, 'adminNote', 300)
+        && isOptString(data, 'reviewedBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll(['allowRegistration', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['allowRegistration', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt'])
+        && data.allowRegistration is bool
+        && data.maintenanceMode is bool
+        && data.announcement is string && data.announcement.size() <= 400
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerUsername', 'date', 'siteName', 'brandId',
+          'model', 'code', 'diagnosis', 'actionTaken', 'status',
+          'technicianNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerUsername', 'date', 'siteName', 'brandId',
+          'model', 'code', 'diagnosis', 'actionTaken', 'status',
+          'technicianNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerUsername is string && data.ownerUsername.size() >= 1 && data.ownerUsername.size() <= 60
+        && data.date is string && data.date.size() <= 20
+        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 150
+        && data.brandId is string && data.brandId.size() <= 40
+        && data.model is string && data.model.size() <= 100
+        && data.code is string && data.code.size() <= 40
+        && data.diagnosis is string && data.diagnosis.size() >= 1 && data.diagnosis.size() <= 300
+        && data.actionTaken is string && data.actionTaken.size() <= 300
+        && data.status in ['resolved', 'waiting_parts', 'follow_up']
+        && data.technicianNote is string && data.technicianNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomErrorCode(data) {
+      return data.keys().hasAll([
+          'code', 'brandId', 'category', 'severity', 'componentId',
+          'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
+          'commonPart', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'brandId', 'category', 'severity', 'componentId',
+          'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
+          'commonPart', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 30
+        && data.brandId is string && data.brandId.size() >= 1 && data.brandId.size() <= 40
+        && data.category in ['sensors', 'electrical', 'refrigerant', 'compressor', 'fan', 'drain', 'pcb', 'communication']
+        && data.severity in ['critical', 'warning', 'info']
+        && data.componentId in [
+          'indoor_pcb', 'room_sensor', 'evap_sensor', 'indoor_fan',
+          'drain_system', 'comm_cable', 'refrigerant_pipes', 'outdoor_pcb',
+          'compressor', 'outdoor_fan', 'cond_sensor', 'four_way_valve'
+        ]
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() <= 600
+        && isValidStringArray(data.causes, 15)
+        && isValidStringArray(data.checkSteps, 20)
+        && data.safetyNote is string && data.safetyNote.size() <= 300
+        && data.commonPart is string && data.commonPart.size() <= 120
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /users/{userId} {
+      // PII isolated: only owner or admin can read a profile; only admin can list all users
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      // Registration: self-register ONLY as pending technician (unless verified bootstrap admin)
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapAdmin() && incoming().role == 'admin' && incoming().status == 'active')
+          || (incoming().role == 'technician' && incoming().status == 'pending' && !('reviewedBy' in incoming()) && !('adminNote' in incoming()))
+        );
+
+      // Action-based update: admin manages approval/role; owner may only rename themselves
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'role', 'status', 'adminNote', 'reviewedBy', 'updatedAt']))
+          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(adminId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && ((isBootstrapAdmin() && adminId == request.auth.uid) || isAdmin());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /settings/{settingId} {
+      // Only non-PII 'public' settings doc is readable for login/registration screen
+      allow get: if isValidId(settingId) && (settingId == 'public' || isAdmin());
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'public'
+        && isValidPublicSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'public'
+        && isValidPublicSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['allowRegistration', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /serviceLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid);
+
+      allow create: if isActiveTechnician()
+        && isValidId(logId)
+        && isValidServiceLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(logId)
+        && isValidServiceLog(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerUsername == existing().ownerUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'siteName', 'brandId', 'model', 'code', 'diagnosis',
+          'actionTaken', 'status', 'technicianNote', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(logId) && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid));
+    }
+
+    match /customErrorCodes/{codeId} {
+      allow get: if isValidId(codeId) && (isAdmin() || isActiveTechnician());
+      allow list: if isAdmin() || isActiveTechnician();
+
+      allow create: if isAdmin()
+        && isValidId(codeId)
+        && isValidCustomErrorCode(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(codeId)
+        && isValidCustomErrorCode(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'brandId', 'category', 'severity', 'componentId',
+          'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
+          'commonPart', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(codeId);
+    }
+
+  }
+}

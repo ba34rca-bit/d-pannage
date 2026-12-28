@@ -1,0 +1,112 @@
+export type SeverityLevel = 'critical' | 'warning' | 'info';
+
+export type FaultCategory =
+  | 'sensors'
+  | 'electrical'
+  | 'refrigerant'
+  | 'compressor'
+  | 'fan'
+  | 'drain'
+  | 'pcb'
+  | 'communication';
+
+export type AcComponentId =
+  | 'indoor_pcb'
+  | 'room_sensor'
+  | 'evap_sensor'
+  | 'indoor_fan'
+  | 'drain_system'
+  | 'comm_cable'
+  | 'refrigerant_pipes'
+  | 'outdoor_pcb'
+  | 'compressor'
+  | 'outdoor_fan'
+  | 'cond_sensor'
+  | 'four_way_valve';
+
+export interface Brand {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  origin: string;
+  commonTypes: string[];
+  codeFormatHint: string;
+}
+
+export interface MeasurementCheck {
+  label: string;
+  expectedValue: string;
+  tool: string;
+}
+
+export interface ErrorCode {
+  id: string;
+  code: string;
+  brandId: string;
+  category: FaultCategory;
+  severity: SeverityLevel;
+  componentId: AcComponentId;
+  unitTypes: string[];
+  title: string;
+  summary: string;
+  causes: string[];
+  checkSteps: string[];
+  measurements: MeasurementCheck[];
+  safetyNote: string;
+  commonPart: string;
+  ledBlink?: string;
+  isCustom?: boolean;
+}
+
+export interface ServiceLogEntry {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  date: string;
+  siteName: string;
+  brandId: string;
+  model: string;
+  code: string;
+  diagnosis: string;
+  actionTaken: string;
+  status: 'resolved' | 'follow_up' | 'waiting_parts';
+  technicianNote: string;
+}
+
+export type UserRole = 'admin' | 'technician';
+export type UserStatus = 'pending' | 'active' | 'suspended';
+
+export interface UserProfile {
+  uid: string;
+  username: string;
+  email: string;
+  role: UserRole;
+  status: UserStatus;
+  adminNote?: string;
+  reviewedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PublicSettings {
+  allowRegistration: boolean;
+  maintenanceMode: boolean;
+  announcement: string;
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+export type AppView = 'codes' | 'diagram' | 'wizard' | 'tools' | 'log' | 'admin';
+
+export interface CategoryMeta {
+  id: FaultCategory;
+  labelAr: string;
+  shortDesc: string;
+}
+
+export interface ComponentMeta {
+  id: AcComponentId;
+  labelAr: string;
+  zone: 'indoor' | 'between' | 'outdoor';
+  description: string;
+}

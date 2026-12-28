@@ -1,0 +1,304 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Technician or admin account profile controlled by admin membership approval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "technician"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "suspended"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document granting admin privileges to a specific user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "PublicSettings": {
+      "title": "PublicSettings",
+      "description": "Global application settings managed solely by admins.",
+      "type": "object",
+      "properties": {
+        "allowRegistration": {
+          "type": "boolean"
+        },
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "announcement": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["allowRegistration", "maintenanceMode", "announcement", "updatedBy", "updatedAt"]
+    },
+    "ServiceLog": {
+      "title": "ServiceLog",
+      "description": "Field maintenance log entry created by an active technician or admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "siteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "brandId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "diagnosis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "actionTaken": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["resolved", "waiting_parts", "follow_up"]
+        },
+        "technicianNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerUsername",
+        "date",
+        "siteName",
+        "brandId",
+        "model",
+        "code",
+        "diagnosis",
+        "actionTaken",
+        "status",
+        "technicianNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomErrorCode": {
+      "title": "CustomErrorCode",
+      "description": "Custom AC fault code created and managed by admins for all active technicians.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "brandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "sensors",
+            "electrical",
+            "refrigerant",
+            "compressor",
+            "fan",
+            "drain",
+            "pcb",
+            "communication"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "warning", "info"]
+        },
+        "componentId": {
+          "type": "string",
+          "enum": [
+            "indoor_pcb",
+            "room_sensor",
+            "evap_sensor",
+            "indoor_fan",
+            "drain_system",
+            "comm_cable",
+            "refrigerant_pipes",
+            "outdoor_pcb",
+            "compressor",
+            "outdoor_fan",
+            "cond_sensor",
+            "four_way_valve"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "causes": {
+          "type": "array"
+        },
+        "checkSteps": {
+          "type": "array"
+        },
+        "safetyNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "commonPart": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "brandId",
+        "category",
+        "severity",
+        "componentId",
+        "title",
+        "summary",
+        "causes",
+        "checkSteps",
+        "safetyNote",
+        "commonPart",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing role (admin/technician) and approval status (pending/active/suspended)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin role marker documents."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Global platform configuration (only 'public' document is exposed for login registration toggle and announcements)."
+    },
+    "/serviceLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ServiceLog" },
+      "description": "Field maintenance logs created by active technicians and overseen by admins."
+    },
+    "/customErrorCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/CustomErrorCode" },
+      "description": "Admin-managed custom AC error codes shared with active technicians."
+    }
+  }
+}
