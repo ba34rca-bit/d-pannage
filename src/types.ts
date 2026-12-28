@@ -31,6 +31,8 @@ export interface Brand {
   origin: string;
   commonTypes: string[];
   codeFormatHint: string;
+  series?: string[];
+  isCustom?: boolean;
 }
 
 export interface MeasurementCheck {
@@ -43,6 +45,7 @@ export interface ErrorCode {
   id: string;
   code: string;
   brandId: string;
+  series?: string;
   category: FaultCategory;
   severity: SeverityLevel;
   componentId: AcComponentId;

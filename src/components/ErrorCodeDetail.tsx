@@ -10,7 +10,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { ErrorCode } from '../types';
+import type { Brand, ErrorCode } from '../types';
 import { BRAND_MAP, CATEGORY_MAP, SEVERITY_META } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -23,6 +23,7 @@ import { getLocalizedErrorCode } from '../data/errorCodesFr';
 
 interface ErrorCodeDetailProps {
   errorCode: ErrorCode;
+  brandMap?: Record<string, Brand>;
   isBookmarked: boolean;
   onToggleBookmark: (id: string) => void;
   checkedSteps: number[];
@@ -37,6 +38,7 @@ interface ErrorCodeDetailProps {
 
 export function ErrorCodeDetail({
   errorCode,
+  brandMap = BRAND_MAP,
   isBookmarked,
   onToggleBookmark,
   checkedSteps,
@@ -52,10 +54,11 @@ export function ErrorCodeDetail({
   const [copied, setCopied] = useState(false);
 
   const code = getLocalizedErrorCode(errorCode, lang);
-  const brand = BRAND_MAP[code.brandId];
+  const brand = brandMap[code.brandId];
   const category = CATEGORY_MAP[code.category];
   const severity = SEVERITY_META[code.severity];
   const brandLabel = getBrandDisplayName(brand, lang, code.brandId);
+  const seriesLabel = code.series?.trim() || '';
   const categoryLabel = getCategoryLabel(category, lang, code.category);
   const severityLabel = getSeverityLabel(code.severity, lang);
 
@@ -66,7 +69,7 @@ export function ErrorCodeDetail({
   const handleCopySummary = () => {
     const text = isFr
       ? [
-          `[${brandLabel}] Code erreur : ${code.code}`,
+          `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] Code erreur : ${code.code}`,
           `Titre : ${code.title}`,
           `Catégorie : ${categoryLabel} · Gravité : ${severityLabel}`,
           `Description : ${code.summary}`,
@@ -75,7 +78,7 @@ export function ErrorCodeDetail({
           `Sécurité : ${code.safetyNote}`,
         ].join('\n')
       : [
-          `[${brandLabel}] كود العطل: ${code.code}`,
+          `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] كود العطل: ${code.code}`,
           `العنوان: ${code.title}`,
           `التصنيف: ${categoryLabel} · الخطورة: ${severityLabel}`,
           `الشرح: ${code.summary}`,
@@ -106,8 +109,18 @@ export function ErrorCodeDetail({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
-                {isFr ? brandLabel : `${brand?.nameAr ?? code.brandId} (${brand?.nameEn ?? ''})`}
+                {isFr
+                  ? brandLabel
+                  : `${brand?.nameAr ?? code.brandId}${brand?.nameEn ? ` (${brand.nameEn})` : ''}`}
               </span>
+              {seriesLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-[#0b63ce] dark:text-blue-400">
+                    {isFr ? `Série : ${seriesLabel}` : `السلسلة: ${seriesLabel}`}
+                  </span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span>{categoryLabel}</span>
               <span aria-hidden="true">·</span>

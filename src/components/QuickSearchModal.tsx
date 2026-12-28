@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { ErrorCode } from '../types';
+import type { Brand, ErrorCode } from '../types';
 import { BRAND_MAP, CATEGORY_MAP, SEVERITY_META } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName, getCategoryLabel, getSeverityLabel } from '../data/translations';
@@ -10,6 +10,7 @@ interface QuickSearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   errorCodes: ErrorCode[];
+  brandMap?: Record<string, Brand>;
   onSelectCode: (code: ErrorCode) => void;
 }
 
@@ -17,6 +18,7 @@ export function QuickSearchModal({
   isOpen,
   onClose,
   errorCodes,
+  brandMap = BRAND_MAP,
   onSelectCode,
 }: QuickSearchModalProps) {
   const { lang, isFr } = useLanguage();
@@ -45,11 +47,12 @@ export function QuickSearchModal({
     if (!q) return localized.slice(0, 12);
     return localized
       .filter(({ raw, loc }) => {
-        const brand = BRAND_MAP[raw.brandId];
+        const brand = brandMap[raw.brandId];
         const category = CATEGORY_MAP[raw.category];
         return (
           raw.code.toLowerCase().includes(q) ||
           raw.title.toLowerCase().includes(q) ||
+          (raw.series && raw.series.toLowerCase().includes(q)) ||
           loc.title.toLowerCase().includes(q) ||
           loc.summary.toLowerCase().includes(q) ||
           brand?.nameAr.toLowerCase().includes(q) ||
@@ -58,7 +61,7 @@ export function QuickSearchModal({
         );
       })
       .slice(0, 16);
-  }, [errorCodes, query, lang]);
+  }, [errorCodes, brandMap, query, lang]);
 
   if (!isOpen) return null;
 
@@ -117,7 +120,7 @@ export function QuickSearchModal({
             </div>
           ) : (
             results.map(({ raw, loc }) => {
-              const brand = BRAND_MAP[raw.brandId];
+              const brand = brandMap[raw.brandId];
               const sev = SEVERITY_META[raw.severity];
               return (
                 <button
@@ -139,6 +142,12 @@ export function QuickSearchModal({
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                         <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
+                        {raw.series && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{raw.series}</span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span className={sev.textClass}>{getSeverityLabel(raw.severity, lang)}</span>
                       </div>

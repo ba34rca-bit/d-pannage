@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { SYMPTOM_FLOWS, type SymptomFlow, type SymptomOption, type SymptomOutcome } from '../data/symptoms';
 import { SYMPTOM_FLOWS_FR } from '../data/symptomsFr';
-import type { ErrorCode } from '../types';
+import type { Brand, ErrorCode } from '../types';
 import { BRAND_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
@@ -10,6 +10,7 @@ import { getLocalizedErrorCode } from '../data/errorCodesFr';
 
 interface SymptomWizardProps {
   errorCodes: ErrorCode[];
+  brandMap?: Record<string, Brand>;
   onSelectCode: (code: ErrorCode) => void;
 }
 
@@ -18,7 +19,11 @@ interface HistoryStep {
   chosenLabel: string;
 }
 
-export function SymptomWizard({ errorCodes, onSelectCode }: SymptomWizardProps) {
+export function SymptomWizard({
+  errorCodes,
+  brandMap = BRAND_MAP,
+  onSelectCode,
+}: SymptomWizardProps) {
   const { lang, isFr } = useLanguage();
   const flows = isFr ? SYMPTOM_FLOWS_FR : SYMPTOM_FLOWS;
 
@@ -226,7 +231,8 @@ export function SymptomWizard({ errorCodes, onSelectCode }: SymptomWizardProps) 
                                   {code.title}
                                 </div>
                                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                                  {getBrandDisplayName(BRAND_MAP[raw.brandId], lang, raw.brandId)}
+                                  {getBrandDisplayName(brandMap[raw.brandId], lang, raw.brandId)}
+                                  {raw.series ? ` · ${raw.series}` : ''}
                                 </div>
                               </div>
                             </div>

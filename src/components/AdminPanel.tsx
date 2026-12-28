@@ -10,9 +10,12 @@ import {
   Settings,
   Database,
   ClipboardList,
+  Tag,
+  X,
 } from 'lucide-react';
 import type {
   AcComponentId,
+  Brand,
   ErrorCode,
   FaultCategory,
   PublicSettings,
@@ -35,6 +38,8 @@ interface AdminPanelProps {
   currentAdminUid: string;
   users: UserProfile[];
   settings: PublicSettings;
+  brands: Brand[];
+  brandMap: Record<string, Brand>;
   customCodes: ErrorCode[];
   allServiceLogs: ServiceLogEntry[];
   onUpdateUserStatus: (uid: string, status: UserStatus) => Promise<void>;
@@ -42,9 +47,19 @@ interface AdminPanelProps {
   onUpdateUserNote: (uid: string, note: string) => Promise<void>;
   onDeleteUser: (uid: string) => Promise<void>;
   onSaveSettings: (next: Pick<PublicSettings, 'allowRegistration' | 'maintenanceMode' | 'announcement'>) => Promise<void>;
+  onSaveBrand: (payload: {
+    id?: string;
+    nameAr: string;
+    nameEn: string;
+    origin: string;
+    codeFormatHint: string;
+    series: string[];
+  }) => Promise<string | void>;
+  onDeleteCustomBrand: (id: string) => Promise<void>;
   onAddCustomCode: (payload: {
     code: string;
     brandId: string;
+    series?: string;
     category: FaultCategory;
     severity: SeverityLevel;
     componentId: AcComponentId;
@@ -59,12 +74,14 @@ interface AdminPanelProps {
   onDeleteLog: (id: string) => Promise<void>;
 }
 
-type AdminTab = 'users' | 'codes' | 'logs' | 'settings';
+type AdminTab = 'users' | 'brands' | 'codes' | 'logs' | 'settings';
 
 export function AdminPanel({
   currentAdminUid,
   users,
   settings,
+  brands = BRANDS,
+  brandMap = BRAND_MAP,
   customCodes,
   allServiceLogs,
   onUpdateUserStatus,
@@ -72,6 +89,8 @@ export function AdminPanel({
   onUpdateUserNote,
   onDeleteUser,
   onSaveSettings,
+  onSaveBrand,
+  onDeleteCustomBrand,
   onAddCustomCode,
   onDeleteCustomCode,
   onDeleteLog,
@@ -97,6 +116,7 @@ export function AdminPanel({
   const [showCodeForm, setShowCodeForm] = useState(false);
   const [cCode, setCCode] = useState('');
   const [cBrand, setCBrand] = useState('lg');
+  const [cSeries, setCSeries] = useState('');
   const [cCategory, setCCategory] = useState<FaultCategory>('sensors');
   const [cSeverity, setCSeverity] = useState<SeverityLevel>('warning');
   const [cComponent, setCComponent] = useState<AcComponentId>('indoor_pcb');
@@ -109,6 +129,19 @@ export function AdminPanel({
   );
   const [cPart, setCPart] = useState('');
   const [savingCode, setSavingCode] = useState(false);
+
+  // Brand & Series management state
+  const [bNameAr, setBNameAr] = useState('');
+  const [bNameEn, setBNameEn] = useState('');
+  const [bOrigin, setBOrigin] = useState('');
+  const [bHint, setBHint] = useState('');
+  const [bSeriesInput, setBSeriesInput] = useState('');
+  const [bSeriesList, setBSeriesList] = useState<string[]>([]);
+  const [savingBrand, setSavingBrand] = useState(false);
+  const [brandFeedback, setBrandFeedback] = useState<string | null>(null);
+  const [newSeriesByBrand, setNewSeriesByBrand] = useState<Record<string, string>>({});
+  const [busyBrandId, setBusyBrandId] = useState<string | null>(null);
+  const [brandSearch, setBrandSearch] = useState('');
 
   const statusMeta = (status: UserStatus) => {
     if (status === 'pending') {
@@ -166,6 +199,140 @@ export function AdminPanel({
     setTimeout(() => setSettingsSaved(false), 2000);
   };
 
+  const handleAddSeriesChip = () => {
+    const raw = bSeriesInput.trim();
+    if (!raw) return;
+    const parts = raw
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setBSeriesList((prev) => {
+      const next = [...prev];
+      for (const p of parts) {
+        if (next.length >= 30) break;
+        if (!next.some((x) => x.toLowerCase() === p.toLowerCase())) {
+          next.push(p.slice(0, 60));
+        }
+      }
+      return next;
+    });
+    setBSeriesInput('');
+  };
+
+  const handleCreateBrandSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ar = bNameAr.trim() || bNameEn.trim();
+    const en = bNameEn.trim() || bNameAr.trim();
+    if (!ar || !en) return;
+
+    // Include any pending typed series even if user didn't click "+" first
+    const pendingParts = bSeriesInput
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const mergedSeries = [...bSeriesList];
+    for (const p of pendingParts) {
+      if (mergedSeries.length >= 30) break;
+      if (!mergedSeries.some((x) => x.toLowerCase() === p.toLowerCase())) {
+        mergedSeries.push(p.slice(0, 60));
+      }
+    }
+
+    setSavingBrand(true);
+    setBrandFeedback(null);
+    try {
+      const createdId = await onSaveBrand({
+        nameAr: ar.slice(0, 60),
+        nameEn: en.slice(0, 60),
+        origin: bOrigin.trim().slice(0, 60),
+        codeFormatHint: bHint.trim().slice(0, 100),
+        series: mergedSeries,
+      });
+      if (createdId) {
+        setCBrand(createdId);
+      }
+      setBNameAr('');
+      setBNameEn('');
+      setBOrigin('');
+      setBHint('');
+      setBSeriesInput('');
+      setBSeriesList([]);
+      setBrandFeedback(
+        isFr
+          ? `Marque « ${en} » enregistrée avec succès.`
+          : `تم حفظ الماركة «${ar}» بنجاح.`
+      );
+      setTimeout(() => setBrandFeedback(null), 3000);
+    } finally {
+      setSavingBrand(false);
+    }
+  };
+
+  const handleAddSeriesToBrand = async (brand: Brand) => {
+    const val = (newSeriesByBrand[brand.id] ?? '').trim();
+    if (!val) return;
+    const current = brand.series ?? [];
+    const additions = val
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextSeries = [...current];
+    for (const item of additions) {
+      if (nextSeries.length >= 30) break;
+      if (!nextSeries.some((x) => x.toLowerCase() === item.toLowerCase())) {
+        nextSeries.push(item.slice(0, 60));
+      }
+    }
+    setBusyBrandId(brand.id);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: nextSeries,
+      });
+      setNewSeriesByBrand((prev) => ({ ...prev, [brand.id]: '' }));
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const handleRemoveSeriesFromBrand = async (brand: Brand, targetSeries: string) => {
+    const nextSeries = (brand.series ?? []).filter((s) => s !== targetSeries);
+    setBusyBrandId(brand.id);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: nextSeries,
+      });
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const filteredBrands = useMemo(() => {
+    const q = brandSearch.trim().toLowerCase();
+    if (!q) return brands;
+    return brands.filter(
+      (b) =>
+        b.nameAr.toLowerCase().includes(q) ||
+        b.nameEn.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q) ||
+        (b.series ?? []).some((s) => s.toLowerCase().includes(q))
+    );
+  }, [brands, brandSearch]);
+
+  const selectedCodeBrandSeries = useMemo(
+    () => brandMap[cBrand]?.series ?? [],
+    [brandMap, cBrand]
+  );
+
   const handleAddCodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cCode.trim() || !cTitle.trim()) return;
@@ -174,6 +341,7 @@ export function AdminPanel({
       await onAddCustomCode({
         code: cCode.trim().toUpperCase(),
         brandId: cBrand,
+        series: cSeries.trim() ? cSeries.trim().slice(0, 60) : undefined,
         category: cCategory,
         severity: cSeverity,
         componentId: cComponent,
@@ -193,6 +361,7 @@ export function AdminPanel({
         commonPart: cPart.trim() || (isFr ? 'Selon diagnostic terrain' : 'حسب الفحص الميداني'),
       });
       setCCode('');
+      setCSeries('');
       setCTitle('');
       setCSummary('');
       setCCauses('');
@@ -246,6 +415,13 @@ export function AdminPanel({
               ? `Techniciens (${counts.pending} nouveaux)`
               : `إدارة الفنيين (${counts.pending} جديد)`,
             icon: Shield,
+          },
+          {
+            id: 'brands' as AdminTab,
+            label: isFr
+              ? `Marques & Séries (${brands.length})`
+              : `الماركات والسلاسل (${brands.length})`,
+            icon: Tag,
           },
           {
             id: 'codes' as AdminTab,
@@ -496,6 +672,312 @@ export function AdminPanel({
         </div>
       )}
 
+      {/* TAB: Brands & Series (Marques & Séries) */}
+      {activeTab === 'brands' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleCreateBrandSubmit}
+            className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0f1724]"
+          >
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {isFr
+                    ? 'Ajouter une nouvelle marque et ses séries'
+                    : 'إضافة ماركة جديدة مع السلاسل (Marque / Série)'}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {isFr
+                    ? 'Exemple : Marque « Condor » — Série « Alpha » (accessible immédiatement à tous les techniciens).'
+                    : 'مثال: الماركة «كوندور / Condor» — السلسلة «ألفا / Alpha» (تظهر فوراً لجميع الفنيين وفي فلاتر البحث).'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setBNameAr('كوندور');
+                  setBNameEn('Condor');
+                  setBOrigin(isFr ? 'Algérie' : 'الجزائر');
+                  setBHint('E1 – E9 / F1 – F4');
+                  setBSeriesList((prev) =>
+                    prev.length > 0 ? prev : [isFr ? 'Alpha' : 'ألفا (Alpha)']
+                  );
+                }}
+                className="h-8 shrink-0 rounded-md border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                {isFr ? 'Exemple : Condor / Alpha' : 'تعبئة مثال: كوندور / ألفا'}
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {isFr ? 'Marque (Français / Latin) *' : 'اسم الماركة بالعربية *'}
+                </label>
+                <input
+                  type="text"
+                  required={!bNameEn.trim()}
+                  maxLength={60}
+                  value={isFr ? bNameEn : bNameAr}
+                  onChange={(e) =>
+                    isFr ? setBNameEn(e.target.value) : setBNameAr(e.target.value)
+                  }
+                  placeholder={isFr ? 'Ex. Condor' : 'مثال: كوندور'}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {isFr ? 'Nom en arabe (optionnel)' : 'اسم الماركة بالفرنسية / اللاتينية'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={isFr ? bNameAr : bNameEn}
+                  onChange={(e) =>
+                    isFr ? setBNameAr(e.target.value) : setBNameEn(e.target.value)
+                  }
+                  placeholder={isFr ? 'Ex. كوندور' : 'Ex. Condor'}
+                  className={`h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900 ${
+                    isFr ? 'text-right' : 'code-ltr text-left'
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {isFr ? 'Pays d’origine' : 'بلد المنشأ'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={bOrigin}
+                  onChange={(e) => setBOrigin(e.target.value)}
+                  placeholder={isFr ? 'Ex. Algérie' : 'مثال: الجزائر'}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {isFr ? 'Format des codes' : 'صيغة الأكواد الشائعة'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={bHint}
+                  onChange={(e) => setBHint(e.target.value)}
+                  placeholder="E1 – E9 / F1 – F4"
+                  className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900 ${
+                    isFr ? 'text-left' : 'text-right'
+                  }`}
+                />
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {isFr
+                  ? 'Séries (Série) — ex. Alpha, Tropical, Inverter Pro'
+                  : 'السلاسل (Série) — مثال: ألفا، Alpha، Tropical، Platinium'}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  maxLength={180}
+                  value={bSeriesInput}
+                  onChange={(e) => setBSeriesInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddSeriesChip();
+                    }
+                  }}
+                  placeholder={
+                    isFr
+                      ? 'Saisir une série (ou séparer par des virgules)...'
+                      : 'اكتب اسم السلسلة ثم اضغط إضافة (يمكن الفصل بفاصلة)...'
+                  }
+                  className="h-10 min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSeriesChip}
+                  className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Plus className="h-4 w-4" />
+                  {isFr ? 'Ajouter la série' : 'إضافة السلسلة'}
+                </button>
+              </div>
+
+              {bSeriesList.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {bSeriesList.map((s) => (
+                    <span
+                      key={s}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#0b63ce]/25 bg-[#eff6ff] px-2.5 py-1 text-xs font-medium text-[#0b63ce] dark:border-blue-500/30 dark:bg-blue-950/40 dark:text-blue-300"
+                    >
+                      {s}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBSeriesList((prev) => prev.filter((item) => item !== s))
+                        }
+                        aria-label={isFr ? `Retirer ${s}` : `إزالة ${s}`}
+                        className="hover:text-red-600"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold text-teal-700 dark:text-teal-400">
+                {brandFeedback ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Check className="h-3.5 w-3.5" />
+                    {brandFeedback}
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="submit"
+                disabled={savingBrand || (!bNameAr.trim() && !bNameEn.trim())}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0b63ce] px-5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                {savingBrand
+                  ? isFr
+                    ? 'Enregistrement...'
+                    : 'جاري الحفظ...'
+                  : isFr
+                  ? 'Enregistrer la marque'
+                  : 'حفظ الماركة والسلاسل'}
+              </button>
+            </div>
+          </form>
+
+          {/* Existing brands & series manager */}
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                {isFr
+                  ? `Marques enregistrées (${brands.length})`
+                  : `الماركات والسلاسل الحالية (${brands.length})`}
+              </h3>
+              <input
+                type="text"
+                value={brandSearch}
+                onChange={(e) => setBrandSearch(e.target.value)}
+                placeholder={isFr ? 'Filtrer les marques...' : 'بحث في الماركات والسلاسل...'}
+                className="h-8 w-56 rounded-md border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {filteredBrands.map((b) => {
+                const isBusy = busyBrandId === b.id;
+                const seriesList = b.series ?? [];
+                return (
+                  <div
+                    key={b.id}
+                    className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-900 dark:text-slate-100">
+                          {isFr ? getBrandDisplayName(b, lang) : `${b.nameAr} — ${b.nameEn}`}
+                        </span>
+                        {b.isCustom && (
+                          <span className="rounded bg-[#eff6ff] px-1.5 py-0.5 text-[10px] font-semibold text-[#0b63ce] dark:bg-blue-950/50 dark:text-blue-300">
+                            {isFr ? 'Ajoutée' : 'مضافة'}
+                          </span>
+                        )}
+                        {b.origin && (
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            · {b.origin}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {seriesList.length === 0 ? (
+                          <span className="text-xs text-slate-400 dark:text-slate-500">
+                            {isFr ? 'Aucune série ajoutée' : 'لا توجد سلاسل مسجلة بعد'}
+                          </span>
+                        ) : (
+                          seriesList.map((s) => (
+                            <span
+                              key={s}
+                              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              {s}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleRemoveSeriesFromBrand(b, s)}
+                                aria-label={isFr ? `Supprimer la série ${s}` : `حذف السلسلة ${s}`}
+                                className="text-slate-400 hover:text-red-600 disabled:opacity-40"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={newSeriesByBrand[b.id] ?? ''}
+                        onChange={(e) =>
+                          setNewSeriesByBrand((prev) => ({ ...prev, [b.id]: e.target.value }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleAddSeriesToBrand(b);
+                          }
+                        }}
+                        placeholder={isFr ? 'Nouvelle série...' : 'سلسلة جديدة...'}
+                        className="h-8 w-40 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      />
+                      <button
+                        type="button"
+                        disabled={isBusy || !(newSeriesByBrand[b.id] ?? '').trim()}
+                        onClick={() => void handleAddSeriesToBrand(b)}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#0b63ce] hover:bg-blue-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {isFr ? 'Ajouter' : 'إضافة'}
+                      </button>
+
+                      {b.isCustom && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void onDeleteCustomBrand(b.id)}
+                          aria-label={isFr ? 'Supprimer la marque' : 'حذف الماركة'}
+                          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 2: Custom Codes */}
       {activeTab === 'codes' && (
         <div className="space-y-4">
@@ -541,20 +1023,53 @@ export function AdminPanel({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {isFr ? 'Marque' : 'الماركة'}
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {isFr ? 'Marque' : 'الماركة'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('brands')}
+                      className="text-[11px] font-semibold text-[#0b63ce] hover:underline dark:text-blue-400"
+                    >
+                      {isFr ? '+ Nouvelle marque' : '+ ماركة جديدة'}
+                    </button>
+                  </div>
                   <select
                     value={cBrand}
-                    onChange={(e) => setCBrand(e.target.value)}
+                    onChange={(e) => {
+                      setCBrand(e.target.value);
+                      setCSeries('');
+                    }}
                     className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
                   >
-                    {BRANDS.map((b) => (
+                    {brands.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {getBrandDisplayName(b, lang)}
+                        {isFr ? getBrandDisplayName(b, lang) : `${b.nameAr} — ${b.nameEn}`}
                       </option>
                     ))}
                   </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {isFr ? 'Série (optionnel)' : 'السلسلة / Série (اختياري)'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    list="admin-code-series-options"
+                    value={cSeries}
+                    onChange={(e) => setCSeries(e.target.value)}
+                    placeholder={isFr ? 'Ex. Alpha' : 'مثال: ألفا / Alpha'}
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  {selectedCodeBrandSeries.length > 0 && (
+                    <datalist id="admin-code-series-options">
+                      {selectedCodeBrandSeries.map((s) => (
+                        <option key={s} value={s} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -726,7 +1241,14 @@ export function AdminPanel({
                         {c.code}
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        {getBrandDisplayName(BRAND_MAP[c.brandId], lang, c.brandId)}
+                        <div className="font-medium text-slate-800 dark:text-slate-200">
+                          {getBrandDisplayName(brandMap[c.brandId], lang, c.brandId)}
+                        </div>
+                        {c.series && (
+                          <div className="text-[11px] text-[#0b63ce] dark:text-blue-400">
+                            {c.series}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-medium">{c.title}</td>
                       <td className={`px-4 py-3 text-xs font-semibold ${SEVERITY_META[c.severity].textClass}`}>

@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, Plus, Trash2, X } from 'lucide-react';
-import type { ServiceLogEntry } from '../types';
+import type { Brand, ServiceLogEntry } from '../types';
 import { BRANDS, BRAND_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
 
 interface ServiceLogProps {
   entries: ServiceLogEntry[];
+  brands?: Brand[];
+  brandMap?: Record<string, Brand>;
   onAdd: (entry: Omit<ServiceLogEntry, 'id' | 'ownerId' | 'ownerUsername'>) => void;
   onUpdateStatus: (id: string, status: ServiceLogEntry['status']) => void;
   onDelete: (id: string) => void;
   draftPrefill: {
     brandId: string;
+    series?: string;
     code: string;
     diagnosis: string;
   } | null;
@@ -26,6 +29,8 @@ const STATUS_COLOR: Record<ServiceLogEntry['status'], string> = {
 
 export function ServiceLog({
   entries,
+  brands = BRANDS,
+  brandMap = BRAND_MAP,
   onAdd,
   onUpdateStatus,
   onDelete,
@@ -38,7 +43,7 @@ export function ServiceLog({
 
   const [siteName, setSiteName] = useState('');
   const [brandId, setBrandId] = useState(draftPrefill?.brandId ?? 'lg');
-  const [model, setModel] = useState('');
+  const [model, setModel] = useState(draftPrefill?.series ?? '');
   const [code, setCode] = useState(draftPrefill?.code ?? '');
   const [diagnosis, setDiagnosis] = useState(draftPrefill?.diagnosis ?? '');
   const [actionTaken, setActionTaken] = useState('');
@@ -48,11 +53,17 @@ export function ServiceLog({
   useEffect(() => {
     if (draftPrefill) {
       setBrandId(draftPrefill.brandId);
+      setModel(draftPrefill.series ?? '');
       setCode(draftPrefill.code);
       setDiagnosis(draftPrefill.diagnosis);
       setShowForm(true);
     }
   }, [draftPrefill]);
+
+  const selectedBrandSeries = useMemo(
+    () => brandMap[brandId]?.series ?? [],
+    [brandMap, brandId]
+  );
 
   const statusLabel = (s: ServiceLogEntry['status']) => {
     if (isFr) {
@@ -108,7 +119,7 @@ export function ServiceLog({
     const rows = entries.map((e) => [
       e.date,
       e.siteName,
-      getBrandDisplayName(BRAND_MAP[e.brandId], lang, e.brandId),
+      getBrandDisplayName(brandMap[e.brandId], lang, e.brandId),
       e.model,
       e.code,
       e.diagnosis,
@@ -215,7 +226,7 @@ export function ServiceLog({
                 onChange={(e) => setBrandId(e.target.value)}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
-                {BRANDS.map((b) => (
+                {brands.map((b) => (
                   <option key={b.id} value={b.id}>
                     {isFr ? getBrandDisplayName(b, lang) : `${b.nameAr} (${b.nameEn})`}
                   </option>
@@ -240,15 +251,23 @@ export function ServiceLog({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Modèle / Puissance' : 'الموديل / القدرة'}
+                {isFr ? 'Série / Modèle' : 'السلسلة / الموديل'}
               </label>
               <input
                 type="text"
+                list="service-log-series-options"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder={isFr ? 'Ex. Inverter 18 000 BTU' : 'مثال: إنفرتر 2.25 حصان'}
+                placeholder={isFr ? 'Ex. Alpha Inverter 18 000 BTU' : 'مثال: ألفا إنفرتر 2.25 حصان'}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
+              {selectedBrandSeries.length > 0 && (
+                <datalist id="service-log-series-options">
+                  {selectedBrandSeries.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              )}
             </div>
 
             <div>
@@ -401,7 +420,7 @@ export function ServiceLog({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                        {getBrandDisplayName(BRAND_MAP[entry.brandId], lang, entry.brandId)}
+                        {getBrandDisplayName(brandMap[entry.brandId], lang, entry.brandId)}
                       </div>
                       <div className="code-ltr text-sm font-bold text-[#0b63ce] dark:text-blue-400">
                         {entry.code}

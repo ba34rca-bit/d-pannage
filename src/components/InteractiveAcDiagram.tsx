@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import type { AcComponentId, ErrorCode } from '../types';
+import type { AcComponentId, Brand, ErrorCode } from '../types';
 import { AC_COMPONENTS, BRAND_MAP, SEVERITY_META } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
@@ -14,6 +14,7 @@ import { SafeImage } from './SafeImage';
 
 interface InteractiveAcDiagramProps {
   errorCodes: ErrorCode[];
+  brandMap?: Record<string, Brand>;
   onSelectCode: (code: ErrorCode) => void;
 }
 
@@ -36,6 +37,7 @@ const COMPONENT_COORDS: Record<AcComponentId, { x: number; y: number; num: strin
 
 export function InteractiveAcDiagram({
   errorCodes,
+  brandMap = BRAND_MAP,
   onSelectCode,
 }: InteractiveAcDiagramProps) {
   const { lang, isFr } = useLanguage();
@@ -217,7 +219,7 @@ export function InteractiveAcDiagram({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {matchingCodes.map((raw) => {
                 const code = getLocalizedErrorCode(raw, lang);
-                const brand = BRAND_MAP[raw.brandId];
+                const brand = brandMap[raw.brandId];
                 const sev = SEVERITY_META[raw.severity];
                 return (
                   <tr
@@ -230,6 +232,7 @@ export function InteractiveAcDiagram({
                     </td>
                     <td className="whitespace-nowrap px-5 py-3 text-xs font-medium text-slate-700 dark:text-slate-300">
                       {getBrandDisplayName(brand, lang, raw.brandId)}
+                      {raw.series ? ` · ${raw.series}` : ''}
                     </td>
                     <td className="px-5 py-3 text-slate-900 dark:text-slate-100">{code.title}</td>
                     <td className={`whitespace-nowrap px-5 py-3 text-xs font-semibold ${sev.textClass}`}>

@@ -38,6 +38,7 @@ import {
 import type {
   AcComponentId,
   AppView,
+  Brand,
   ErrorCode,
   FaultCategory,
   PublicSettings,
@@ -47,7 +48,7 @@ import type {
   UserRole,
   UserStatus,
 } from './types';
-import { BRANDS, BRAND_MAP, CATEGORIES, CATEGORY_MAP, SEVERITY_META } from './data/brands';
+import { BRANDS, CATEGORIES, CATEGORY_MAP, SEVERITY_META } from './data/brands';
 import { ERROR_CODES } from './data/errorCodes';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import {
@@ -113,6 +114,7 @@ export default function App() {
 
   // Cloud-synced collections
   const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
+  const [customBrands, setCustomBrands] = useState<Brand[]>([]);
   const [customCodes, setCustomCodes] = useState<ErrorCode[]>([]);
   const [serviceLogs, setServiceLogs] = useState<ServiceLogEntry[]>([]);
 
@@ -130,6 +132,7 @@ export default function App() {
   // Filters for Error Code Directory
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('all');
+  const [seriesFilter, setSeriesFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [severityFilter, setSeverityFilter] = useState<'all' | SeverityLevel>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
@@ -149,9 +152,36 @@ export default function App() {
   // Draft prefill for service log
   const [logPrefill, setLogPrefill] = useState<{
     brandId: string;
+    series?: string;
     code: string;
     diagnosis: string;
   } | null>(null);
+
+  // Merge built-in brands with admin-managed custom brands & series
+  const allBrands = useMemo<Brand[]>(() => {
+    const customMap = new Map(customBrands.map((b) => [b.id, b]));
+    const mergedBuiltIn = BRANDS.map((b) => {
+      const override = customMap.get(b.id);
+      if (override) {
+        return {
+          ...b,
+          series: override.series ?? [],
+          isCustom: false,
+        };
+      }
+      return b;
+    });
+    const builtInIds = new Set(BRANDS.map((b) => b.id));
+    const extras = customBrands
+      .filter((b) => !builtInIds.has(b.id))
+      .map((b) => ({ ...b, isCustom: true }));
+    return [...mergedBuiltIn, ...extras];
+  }, [customBrands]);
+
+  const brandMap = useMemo<Record<string, Brand>>(
+    () => Object.fromEntries(allBrands.map((b) => [b.id, b])),
+    [allBrands]
+  );
 
   // Combine built-in error codes with admin-managed custom codes
   const allErrorCodes = useMemo(() => {
@@ -267,6 +297,7 @@ export default function App() {
         setProfile(null);
         setAdminUsers([]);
         setServiceLogs([]);
+        setCustomBrands([]);
         setCustomCodes([]);
         setAuthReady(true);
         setProfileLoading(false);
@@ -309,6 +340,38 @@ export default function App() {
   const isAdmin = profile?.role === 'admin';
   const isAuthorized = Boolean(profile && (profile.status === 'active' || isAdmin));
 
+  // Subscribe to Custom Brands & Series for active technicians / admins
+  useEffect(() => {
+    if (!authReady || !currentUid || !isAuthorized) return;
+    const path = 'customBrands';
+    const q = query(collection(db, path), limit(200));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: Brand[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            nameAr: data.nameAr ?? d.id,
+            nameEn: data.nameEn ?? d.id,
+            origin: data.origin ?? '',
+            commonTypes: ['سبليت', 'إنفرتر'],
+            codeFormatHint: data.codeFormatHint ?? '',
+            series: Array.isArray(data.series)
+              ? data.series.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+              : [],
+            isCustom: true,
+          };
+        });
+        setCustomBrands(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsub;
+  }, [authReady, currentUid, isAuthorized]);
+
   // Subscribe to Custom Error Codes for active technicians / admins
   useEffect(() => {
     if (!authReady || !currentUid || !isAuthorized) return;
@@ -323,6 +386,7 @@ export default function App() {
             id: d.id,
             code: data.code ?? '',
             brandId: data.brandId ?? 'lg',
+            series: typeof data.series === 'string' && data.series.trim() ? data.series.trim() : undefined,
             category: (data.category ?? 'sensors') as FaultCategory,
             severity: (data.severity ?? 'warning') as SeverityLevel,
             componentId: (data.componentId ?? 'indoor_pcb') as AcComponentId,
@@ -590,9 +654,79 @@ export default function App() {
     }
   };
 
+  const handleSaveBrand = async (payload: {
+    id?: string;
+    nameAr: string;
+    nameEn: string;
+    origin: string;
+    codeFormatHint: string;
+    series: string[];
+  }): Promise<string | void> => {
+    if (!profile) return;
+    const rawSlug = (payload.id || payload.nameEn || payload.nameAr)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+    const brandId =
+      rawSlug && /^[a-z0-9_-]+$/.test(rawSlug)
+        ? rawSlug
+        : `brand-${Date.now().toString(36)}`;
+    const path = `customBrands/${brandId}`;
+    const docRef = doc(db, 'customBrands', brandId);
+    const cleanSeries = payload.series
+      .map((s) => s.trim().slice(0, 60))
+      .filter(Boolean)
+      .slice(0, 30);
+
+    try {
+      const existingSnap = await getDoc(docRef);
+      if (existingSnap.exists()) {
+        await updateDoc(docRef, {
+          nameAr: payload.nameAr.slice(0, 60),
+          nameEn: payload.nameEn.slice(0, 60),
+          origin: payload.origin.slice(0, 60),
+          codeFormatHint: payload.codeFormatHint.slice(0, 100),
+          series: cleanSeries,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(docRef, {
+          nameAr: payload.nameAr.slice(0, 60),
+          nameEn: payload.nameEn.slice(0, 60),
+          origin: payload.origin.slice(0, 60),
+          codeFormatHint: payload.codeFormatHint.slice(0, 100),
+          series: cleanSeries,
+          createdBy: profile.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return brandId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
+  const handleDeleteCustomBrand = async (id: string) => {
+    const path = `customBrands/${id}`;
+    try {
+      await deleteDoc(doc(db, 'customBrands', id));
+      if (brandFilter === id) {
+        setBrandFilter('all');
+        setSeriesFilter('all');
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  };
+
   const handleAddCustomCode = async (payload: {
     code: string;
     brandId: string;
+    series?: string;
     category: FaultCategory;
     severity: SeverityLevel;
     componentId: AcComponentId;
@@ -606,14 +740,26 @@ export default function App() {
     if (!profile) return;
     const path = 'customErrorCodes';
     try {
-      await addDoc(collection(db, path), {
-        ...payload,
+      const docData: Record<string, unknown> = {
+        code: payload.code.slice(0, 30),
+        brandId: payload.brandId.slice(0, 40),
+        category: payload.category,
+        severity: payload.severity,
+        componentId: payload.componentId,
+        title: payload.title.slice(0, 160),
+        summary: payload.summary.slice(0, 600),
         causes: payload.causes.slice(0, 15).map((s) => s.slice(0, 400)),
         checkSteps: payload.checkSteps.slice(0, 20).map((s) => s.slice(0, 400)),
+        safetyNote: payload.safetyNote.slice(0, 300),
+        commonPart: payload.commonPart.slice(0, 120),
         createdBy: profile.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (payload.series && payload.series.trim()) {
+        docData.series = payload.series.trim().slice(0, 60);
+      }
+      await addDoc(collection(db, path), docData);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
     }
@@ -674,22 +820,52 @@ export default function App() {
     }
   };
 
+  // Available series for current brand filter
+  const availableSeries = useMemo(() => {
+    const set = new Set<string>();
+    if (brandFilter !== 'all') {
+      for (const s of brandMap[brandFilter]?.series ?? []) {
+        set.add(s);
+      }
+      for (const c of allErrorCodes) {
+        if (c.brandId === brandFilter && c.series?.trim()) {
+          set.add(c.series.trim());
+        }
+      }
+    } else {
+      for (const b of allBrands) {
+        for (const s of b.series ?? []) set.add(s);
+      }
+      for (const c of allErrorCodes) {
+        if (c.series?.trim()) set.add(c.series.trim());
+      }
+    }
+    return Array.from(set);
+  }, [brandFilter, brandMap, allBrands, allErrorCodes]);
+
   // Filtered Error Codes
   const filteredCodes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allErrorCodes.filter((item) => {
       if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
+      if (
+        seriesFilter !== 'all' &&
+        (item.series ?? '').trim().toLowerCase() !== seriesFilter.toLowerCase()
+      ) {
+        return false;
+      }
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
       if (severityFilter !== 'all' && item.severity !== severityFilter) return false;
       if (onlyBookmarks && !bookmarks.includes(item.id)) return false;
 
       if (!q) return true;
-      const brand = BRAND_MAP[item.brandId];
+      const brand = brandMap[item.brandId];
       const cat = CATEGORY_MAP[item.category];
       const loc = getLocalizedErrorCode(item, lang);
       return (
         item.code.toLowerCase().includes(q) ||
         item.title.toLowerCase().includes(q) ||
+        (item.series && item.series.toLowerCase().includes(q)) ||
         loc.title.toLowerCase().includes(q) ||
         item.summary.toLowerCase().includes(q) ||
         loc.summary.toLowerCase().includes(q) ||
@@ -700,7 +876,18 @@ export default function App() {
         getCategoryLabel(cat, lang).toLowerCase().includes(q)
       );
     });
-  }, [allErrorCodes, searchQuery, brandFilter, categoryFilter, severityFilter, onlyBookmarks, bookmarks, lang]);
+  }, [
+    allErrorCodes,
+    brandMap,
+    searchQuery,
+    brandFilter,
+    seriesFilter,
+    categoryFilter,
+    severityFilter,
+    onlyBookmarks,
+    bookmarks,
+    lang,
+  ]);
 
   const activeDesktopCode = useMemo(() => {
     return allErrorCodes.find((c) => c.id === selectedCodeId) ?? filteredCodes[0] ?? allErrorCodes[0];
@@ -841,6 +1028,7 @@ export default function App() {
     setModalCodeId(null);
     setLogPrefill({
       brandId: errorCode.brandId,
+      series: errorCode.series,
       code: errorCode.code,
       diagnosis: errorCode.title,
     });
@@ -862,6 +1050,7 @@ export default function App() {
   const handleResetFilters = () => {
     setSearchQuery('');
     setBrandFilter('all');
+    setSeriesFilter('all');
     setCategoryFilter('all');
     setSeverityFilter('all');
     setOnlyBookmarks(false);
@@ -870,6 +1059,7 @@ export default function App() {
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     brandFilter !== 'all' ||
+    seriesFilter !== 'all' ||
     categoryFilter !== 'all' ||
     severityFilter !== 'all' ||
     onlyBookmarks;
@@ -882,7 +1072,7 @@ export default function App() {
         isOpenMobile={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         totalCodes={allErrorCodes.length}
-        totalBrands={BRANDS.length}
+        totalBrands={allBrands.length}
         bookmarkCount={bookmarks.length}
         logCount={serviceLogs.length}
         pendingUsersCount={pendingUsersCount}
@@ -1020,14 +1210,19 @@ export default function App() {
                     <div className="sm:col-span-5">
                       <select
                         value={brandFilter}
-                        onChange={(e) => setBrandFilter(e.target.value)}
+                        onChange={(e) => {
+                          setBrandFilter(e.target.value);
+                          setSeriesFilter('all');
+                        }}
                         aria-label={isFr ? 'Filtrer par marque' : 'تصفية حسب الماركة'}
                         className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                       >
                         <option value="all">
-                          {isFr ? `Toutes les marques (${BRANDS.length})` : `جميع الماركات (${BRANDS.length})`}
+                          {isFr
+                            ? `Toutes les marques (${allBrands.length})`
+                            : `جميع الماركات (${allBrands.length})`}
                         </option>
-                        {BRANDS.map((b) => (
+                        {allBrands.map((b) => (
                           <option key={b.id} value={b.id}>
                             {isFr ? getBrandDisplayName(b, lang) : `${b.nameAr} — ${b.nameEn}`}
                           </option>
@@ -1038,6 +1233,24 @@ export default function App() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {availableSeries.length > 0 && (
+                        <select
+                          value={seriesFilter}
+                          onChange={(e) => setSeriesFilter(e.target.value)}
+                          aria-label={isFr ? 'Filtrer par série' : 'تصفية حسب السلسلة'}
+                          className="h-8 rounded-md border border-[#0b63ce]/30 bg-[#eff6ff]/70 px-2.5 text-xs font-medium text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300"
+                        >
+                          <option value="all">
+                            {isFr ? 'Toutes les séries' : 'كل السلاسل'}
+                          </option>
+                          {availableSeries.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
                       <select
                         value={categoryFilter}
                         onChange={(e) => setCategoryFilter(e.target.value as 'all' | FaultCategory)}
@@ -1141,7 +1354,7 @@ export default function App() {
                         <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                           {filteredCodes.map((raw) => {
                             const item = getLocalizedErrorCode(raw, lang);
-                            const brand = BRAND_MAP[raw.brandId];
+                            const brand = brandMap[raw.brandId];
                             const category = CATEGORY_MAP[raw.category];
                             const severity = SEVERITY_META[raw.severity];
                             const isSelected = activeDesktopCode?.id === raw.id;
@@ -1173,6 +1386,14 @@ export default function App() {
                                   </div>
                                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                                     <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
+                                    {raw.series && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-medium text-slate-700 dark:text-slate-300">
+                                          {raw.series}
+                                        </span>
+                                      </>
+                                    )}
                                     <span aria-hidden="true">·</span>
                                     <span>{getCategoryLabel(category, lang, raw.category)}</span>
                                     {raw.isCustom && (
@@ -1238,6 +1459,7 @@ export default function App() {
                 {activeDesktopCode && (
                   <ErrorCodeDetail
                     errorCode={activeDesktopCode}
+                    brandMap={brandMap}
                     isBookmarked={bookmarks.includes(activeDesktopCode.id)}
                     onToggleBookmark={toggleBookmark}
                     checkedSteps={checkedMap[activeDesktopCode.id] ?? []}
@@ -1256,6 +1478,7 @@ export default function App() {
             <div className="mx-auto max-w-6xl p-4 sm:p-6">
               <InteractiveAcDiagram
                 errorCodes={allErrorCodes}
+                brandMap={brandMap}
                 onSelectCode={handleSelectCodeFromOtherView}
               />
             </div>
@@ -1265,6 +1488,7 @@ export default function App() {
             <div className="mx-auto max-w-6xl p-4 sm:p-6">
               <SymptomWizard
                 errorCodes={allErrorCodes}
+                brandMap={brandMap}
                 onSelectCode={handleSelectCodeFromOtherView}
               />
             </div>
@@ -1280,6 +1504,8 @@ export default function App() {
             <div className="mx-auto max-w-6xl p-4 sm:p-6">
               <ServiceLog
                 entries={serviceLogs}
+                brands={allBrands}
+                brandMap={brandMap}
                 onAdd={addServiceLog}
                 onUpdateStatus={updateServiceLogStatus}
                 onDelete={deleteServiceLog}
@@ -1295,6 +1521,8 @@ export default function App() {
                 currentAdminUid={profile.uid}
                 users={adminUsers}
                 settings={settings}
+                brands={allBrands}
+                brandMap={brandMap}
                 customCodes={customCodes}
                 allServiceLogs={serviceLogs}
                 onUpdateUserStatus={handleUpdateUserStatus}
@@ -1302,6 +1530,8 @@ export default function App() {
                 onUpdateUserNote={handleUpdateUserNote}
                 onDeleteUser={handleDeleteUser}
                 onSaveSettings={handleSaveSettings}
+                onSaveBrand={handleSaveBrand}
+                onDeleteCustomBrand={handleDeleteCustomBrand}
                 onAddCustomCode={handleAddCustomCode}
                 onDeleteCustomCode={handleDeleteCustomCode}
                 onDeleteLog={deleteServiceLog}
@@ -1324,6 +1554,7 @@ export default function App() {
           >
             <ErrorCodeDetail
               errorCode={activeModalCode}
+              brandMap={brandMap}
               isBookmarked={bookmarks.includes(activeModalCode.id)}
               onToggleBookmark={toggleBookmark}
               checkedSteps={checkedMap[activeModalCode.id] ?? []}
@@ -1343,6 +1574,7 @@ export default function App() {
         isOpen={quickSearchOpen}
         onClose={() => setQuickSearchOpen(false)}
         errorCodes={allErrorCodes}
+        brandMap={brandMap}
         onSelectCode={(code) => {
           setSelectedCodeId(code.id);
           if (activeView === 'codes' && window.innerWidth >= 1280) {

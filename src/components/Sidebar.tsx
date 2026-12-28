@@ -8,6 +8,7 @@ import {
   Bookmark,
   Shield,
   LogOut,
+  Globe,
 } from 'lucide-react';
 import type { AppView, UserProfile } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -123,9 +124,14 @@ export function Sidebar({
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
               {isFr ? 'T' : 'ت'}
             </span>
-            <span className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {isFr ? 'Tashkhees' : 'تشخيص'}
-            </span>
+            <div className="leading-tight">
+              <div className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {isFr ? 'Tashkhees' : 'تشخيص'}
+              </div>
+              <div className="code-ltr text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
+                ProAirSolutions
+              </div>
+            </div>
           </div>
           <button
             type="button"
@@ -245,6 +251,15 @@ export function Sidebar({
             <span aria-hidden="true">·</span>
             <span>{isFr ? `${totalCodes} codes` : `${totalCodes} كود موثق`}</span>
           </div>
+          <a
+            href="https://www.frigoriste34.net"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="code-ltr mt-2 flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#0b63ce] transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] dark:border-slate-800 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-blue-950/40"
+          >
+            <Globe className="h-3.5 w-3.5 shrink-0" />
+            www.frigoriste34.net
+          </a>
         </div>
       </aside>
     </>

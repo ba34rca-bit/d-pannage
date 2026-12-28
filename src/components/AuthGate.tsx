@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ChevronDown,
   Clock,
+  Globe,
   LogOut,
   Mail,
   RefreshCw,
@@ -147,9 +148,14 @@ export function AuthGate({
               <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
                 {isFr ? 'T' : 'ت'}
               </span>
-              <span className="text-base font-bold text-slate-900 dark:text-slate-100">
-                {isFr ? 'Tashkhees' : 'تشخيص'}
-              </span>
+              <div className="leading-tight">
+                <div className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  {isFr ? 'Tashkhees' : 'تشخيص'}
+                </div>
+                <div className="code-ltr text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
+                  ProAirSolutions
+                </div>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <LanguageSwitcher compact />
@@ -284,6 +290,21 @@ export function AuthGate({
               {isFr ? 'Déconnexion' : 'خروج'}
             </button>
           </div>
+
+          <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            <span className="code-ltr font-semibold text-slate-700 dark:text-slate-300">
+              ProAirSolutions
+            </span>
+            <a
+              href="https://www.frigoriste34.net"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="code-ltr inline-flex items-center gap-1 font-medium text-[#0b63ce] hover:underline dark:text-blue-400"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              www.frigoriste34.net
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -300,9 +321,14 @@ export function AuthGate({
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
               {isFr ? 'T' : 'ت'}
             </span>
-            <span className="whitespace-nowrap text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {isFr ? 'Tashkhees' : 'تشخيص'}
-            </span>
+            <div className="leading-tight">
+              <div className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {isFr ? 'Tashkhees' : 'تشخيص'}
+              </div>
+              <div className="code-ltr text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
+                ProAirSolutions
+              </div>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
@@ -535,12 +561,23 @@ export function AuthGate({
         </div>
 
         {/* Quiet footer */}
-        <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-          <span>{isFr ? 'Tashkhees' : 'تشخيص'}</span>
-          <span aria-hidden="true">·</span>
-          <span>{isFr ? '12 marques prises en charge' : '12 ماركة معتمدة'}</span>
-          <span aria-hidden="true">·</span>
-          <span>{isFr ? 'Mobile & ordinateur' : 'يعمل على الهاتف والحاسوب'}</span>
+        <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="code-ltr font-semibold text-slate-700 dark:text-slate-200">
+              ProAirSolutions
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{isFr ? 'Mobile & ordinateur' : 'يعمل على الهاتف والحاسوب'}</span>
+          </div>
+          <a
+            href="https://www.frigoriste34.net"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="code-ltr inline-flex items-center gap-1.5 font-semibold text-[#0b63ce] transition-colors hover:text-[#094fa6] hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            <Globe className="h-3.5 w-3.5" />
+            www.frigoriste34.net
+          </a>
         </footer>
       </div>
 
@@ -564,12 +601,23 @@ export function AuthGate({
               ? 'Accès rapide aux codes erreur avec check-list de contrôle, tables NTC et pressions P-T des fluides, plus un journal personnel d’interventions.'
               : 'وصول سريع لمعاني أكواد الأعطال مع خطوات الفحص المرقمة، وجداول مقاومة الحساسات NTC وضغوط الفريون، وسجل شخصي لتوثيق أعمال الصيانة.'}
           </p>
-          <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/15 pt-4 text-xs text-slate-200 tabular-nums">
-            <span>{isFr ? '12 marques majeures' : '12 ماركة عالمية'}</span>
-            <span aria-hidden="true">·</span>
-            <span>{isFr ? 'Schéma interactif' : 'مخطط أعطال تفاعلي'}</span>
-            <span aria-hidden="true">·</span>
-            <span>{isFr ? 'Mode hors ligne' : 'يعمل دون إنترنت'}</span>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/15 pt-4 text-xs text-slate-200 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{isFr ? '12 marques majeures' : '12 ماركة عالمية'}</span>
+              <span aria-hidden="true">·</span>
+              <span>{isFr ? 'Schéma interactif' : 'مخطط أعطال تفاعلي'}</span>
+              <span aria-hidden="true">·</span>
+              <span>{isFr ? 'Mode hors ligne' : 'يعمل دون إنترنت'}</span>
+            </div>
+            <a
+              href="https://www.frigoriste34.net"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="code-ltr inline-flex items-center gap-1.5 font-semibold text-white hover:underline"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              www.frigoriste34.net
+            </a>
           </div>
         </div>
       </div>

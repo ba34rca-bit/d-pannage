@@ -248,6 +248,10 @@
           "type": "string",
           "maxLength": 120
         },
+        "series": {
+          "type": "string",
+          "maxLength": 60
+        },
         "createdBy": {
           "type": "string",
           "maxLength": 128
@@ -277,6 +281,56 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CustomBrand": {
+      "title": "CustomBrand",
+      "description": "Admin-managed custom AC brand (marque) and its series (série) list, or extra series attached to a built-in brand.",
+      "type": "object",
+      "properties": {
+        "nameAr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "origin": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "codeFormatHint": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "series": {
+          "type": "array"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "nameAr",
+        "nameEn",
+        "origin",
+        "codeFormatHint",
+        "series",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -299,6 +353,10 @@
     "/customErrorCodes/{codeId}": {
       "schema": { "$ref": "#/entities/CustomErrorCode" },
       "description": "Admin-managed custom AC error codes shared with active technicians."
+    },
+    "/customBrands/{brandId}": {
+      "schema": { "$ref": "#/entities/CustomBrand" },
+      "description": "Admin-managed custom AC brands (marques) and model series (séries) shared with active technicians."
     }
   }
 }
