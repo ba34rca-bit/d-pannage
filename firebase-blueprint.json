@@ -346,6 +346,12 @@
         "series": {
           "type": "array"
         },
+        "isOverride": {
+          "type": "boolean"
+        },
+        "isDeleted": {
+          "type": "boolean"
+        },
         "createdBy": {
           "type": "string",
           "maxLength": 128

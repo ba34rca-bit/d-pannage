@@ -80,6 +80,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { BrandBrowserBar, getBrandInitials } from './components/BrandBrowserBar';
+import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowserView';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -160,7 +161,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
-  const [browseStep, setBrowseStep] = useState<'brands' | 'codes'>('brands');
+  const [browseStep, setBrowseStep] = useState<'brands' | 'series' | 'codes'>('brands');
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
 
@@ -199,26 +200,55 @@ export default function App() {
     diagnosis: string;
   } | null>(null);
 
-  // Merge built-in brands with admin-managed custom brands & series
-  const allBrands = useMemo<Brand[]>(() => {
+  // Merge built-in brands with admin-managed custom brands, overrides & soft-deletes
+  const builtInBrandIdSet = useMemo(() => new Set(BRANDS.map((b) => b.id)), []);
+
+  const { allBrands, hiddenBuiltInBrands, hiddenBrandIdSet } = useMemo(() => {
     const customMap = new Map(customBrands.map((b) => [b.id, b]));
-    const mergedBuiltIn = BRANDS.map((b) => {
+    const mergedBuiltIn: Brand[] = [];
+    const hidden: Brand[] = [];
+
+    for (const b of BRANDS) {
       const override = customMap.get(b.id);
-      if (override) {
-        return {
+      if (override?.isDeleted) {
+        hidden.push({
           ...b,
+          nameAr: override.nameAr || b.nameAr,
+          nameEn: override.nameEn || b.nameEn,
+          origin: override.origin ?? b.origin,
+          codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
+          series: override.series ?? b.series ?? [],
+          isCustom: false,
+          isOverride: true,
+          isDeleted: true,
+        });
+      } else if (override) {
+        mergedBuiltIn.push({
+          ...b,
+          nameAr: override.nameAr || b.nameAr,
+          nameEn: override.nameEn || b.nameEn,
+          origin: override.origin ?? b.origin,
+          codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
           series: override.series ?? [],
           isCustom: false,
-        };
+          isOverride: true,
+          isDeleted: false,
+        });
+      } else {
+        mergedBuiltIn.push(b);
       }
-      return b;
-    });
-    const builtInIds = new Set(BRANDS.map((b) => b.id));
+    }
+
     const extras = customBrands
-      .filter((b) => !builtInIds.has(b.id))
-      .map((b) => ({ ...b, isCustom: true }));
-    return [...mergedBuiltIn, ...extras];
-  }, [customBrands]);
+      .filter((b) => !builtInBrandIdSet.has(b.id) && !b.isDeleted)
+      .map((b) => ({ ...b, isCustom: true, isOverride: false, isDeleted: false }));
+
+    return {
+      allBrands: [...mergedBuiltIn, ...extras],
+      hiddenBuiltInBrands: hidden,
+      hiddenBrandIdSet: new Set(hidden.map((b) => b.id)),
+    };
+  }, [customBrands, builtInBrandIdSet]);
 
   const brandMap = useMemo<Record<string, Brand>>(
     () => Object.fromEntries(allBrands.map((b) => [b.id, b])),
@@ -267,10 +297,10 @@ export default function App() {
       .map((c) => ({ ...c, isCustom: true, isOverride: false, isDeleted: false }));
 
     return {
-      allErrorCodes: [...extras, ...mergedBuiltIn],
+      allErrorCodes: [...extras, ...mergedBuiltIn].filter((c) => !hiddenBrandIdSet.has(c.brandId)),
       hiddenBuiltInCodes: hidden,
     };
-  }, [customCodes]);
+  }, [customCodes, hiddenBrandIdSet]);
 
   // Load public settings (no PII)
   useEffect(() => {
@@ -498,7 +528,9 @@ export default function App() {
             series: Array.isArray(data.series)
               ? data.series.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
               : [],
-            isCustom: true,
+            isCustom: data.isOverride ? false : true,
+            isOverride: Boolean(data.isOverride),
+            isDeleted: Boolean(data.isDeleted),
           };
         });
         setCustomBrands(list);
@@ -906,6 +938,7 @@ export default function App() {
 
     try {
       const existingSnap = await getDoc(docRef);
+      const isOverride = builtInBrandIdSet.has(brandId);
       if (existingSnap.exists()) {
         await updateDoc(docRef, {
           nameAr: payload.nameAr.slice(0, 60),
@@ -913,6 +946,8 @@ export default function App() {
           origin: payload.origin.slice(0, 60),
           codeFormatHint: payload.codeFormatHint.slice(0, 100),
           series: cleanSeries,
+          isOverride,
+          isDeleted: false,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -922,6 +957,8 @@ export default function App() {
           origin: payload.origin.slice(0, 60),
           codeFormatHint: payload.codeFormatHint.slice(0, 100),
           series: cleanSeries,
+          isOverride,
+          isDeleted: false,
           createdBy: profile.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -933,18 +970,85 @@ export default function App() {
     }
   };
 
-  const handleDeleteCustomBrand = async (id: string) => {
-    const path = `customBrands/${id}`;
+  const handleDeleteAnyBrand = async (brand: Brand) => {
+    if (!profile || !isAdmin) return;
+    const path = `customBrands/${brand.id}`;
+    const docRef = doc(db, 'customBrands', brand.id);
     try {
-      await deleteDoc(doc(db, 'customBrands', id));
-      if (brandFilter === id) {
+      if (brand.isCustom) {
+        await deleteDoc(docRef);
+      } else {
+        const existingSnap = await getDoc(docRef);
+        const baseFields = {
+          nameAr: (brand.nameAr || brand.id).slice(0, 60),
+          nameEn: (brand.nameEn || brand.id).slice(0, 60),
+          origin: (brand.origin ?? '').slice(0, 60),
+          codeFormatHint: (brand.codeFormatHint ?? '').slice(0, 100),
+          series: (brand.series ?? []).map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 30),
+          isOverride: true,
+          isDeleted: true,
+        };
+        if (existingSnap.exists()) {
+          await updateDoc(docRef, {
+            ...baseFields,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(docRef, {
+            ...baseFields,
+            createdBy: profile.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      if (brandFilter === brand.id) {
         setBrandFilter('all');
         setSeriesFilter('all');
         setBrowseStep('brands');
       }
     } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
+  const handleRestoreBrand = async (brandId: string) => {
+    if (!isAdmin) return;
+    const path = `customBrands/${brandId}`;
+    try {
+      await deleteDoc(doc(db, 'customBrands', brandId));
+    } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
+  };
+
+  const handleQuickAddSeries = async (brand: Brand, seriesName: string) => {
+    const clean = seriesName.trim().slice(0, 60);
+    if (!clean) return;
+    const current = brand.series ?? [];
+    if (current.some((s) => s.trim().toLowerCase() === clean.toLowerCase())) return;
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: [...current, clean],
+    });
+  };
+
+  const handleQuickRemoveSeries = async (brand: Brand, seriesName: string) => {
+    const next = (brand.series ?? []).filter(
+      (s) => s.trim().toLowerCase() !== seriesName.trim().toLowerCase()
+    );
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: next,
+    });
   };
 
   // Global Admin Error Code Editor Helpers
@@ -1181,28 +1285,38 @@ export default function App() {
     }
   };
 
-  // Available series for current brand filter
-  const availableSeries = useMemo(() => {
-    const set = new Set<string>();
-    if (brandFilter !== 'all') {
-      for (const s of brandMap[brandFilter]?.series ?? []) {
-        set.add(s);
+  // Deduplicated series list per brand (combining declared brand.series + series found on codes)
+  const { seriesByBrand, seriesCountByBrand } = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    const seen: Record<string, Set<string>> = {};
+
+    const addSeries = (brandId: string, raw: string) => {
+      const clean = raw.trim();
+      if (!clean) return;
+      if (!map[brandId]) {
+        map[brandId] = [];
+        seen[brandId] = new Set();
       }
-      for (const c of allErrorCodes) {
-        if (c.brandId === brandFilter && c.series?.trim()) {
-          set.add(c.series.trim());
-        }
+      const key = clean.toLowerCase();
+      if (!seen[brandId].has(key)) {
+        seen[brandId].add(key);
+        map[brandId].push(clean);
       }
-    } else {
-      for (const b of allBrands) {
-        for (const s of b.series ?? []) set.add(s);
-      }
-      for (const c of allErrorCodes) {
-        if (c.series?.trim()) set.add(c.series.trim());
-      }
+    };
+
+    for (const b of allBrands) {
+      for (const s of b.series ?? []) addSeries(b.id, s);
     }
-    return Array.from(set);
-  }, [brandFilter, brandMap, allBrands, allErrorCodes]);
+    for (const c of allErrorCodes) {
+      if (c.series?.trim()) addSeries(c.brandId, c.series);
+    }
+
+    const counts: Record<string, number> = {};
+    for (const b of allBrands) {
+      counts[b.id] = map[b.id]?.length ?? 0;
+    }
+    return { seriesByBrand: map, seriesCountByBrand: counts };
+  }, [allBrands, allErrorCodes]);
 
   // Code counts per brand for the visible brand browser grid
   const codeCountByBrand = useMemo(() => {
@@ -1213,17 +1327,21 @@ export default function App() {
     return counts;
   }, [allErrorCodes]);
 
-  // Code counts per series inside the currently selected brand
-  const seriesCodeCounts = useMemo(() => {
+  // Code counts per series & unassigned count inside the currently selected brand
+  const { seriesCodeCounts, unassignedCountForActiveBrand } = useMemo(() => {
     const counts: Record<string, number> = {};
-    if (brandFilter === 'all') return counts;
+    let unassigned = 0;
+    if (brandFilter === 'all') return { seriesCodeCounts: counts, unassignedCountForActiveBrand: 0 };
     for (const c of allErrorCodes) {
-      if (c.brandId === brandFilter && c.series?.trim()) {
+      if (c.brandId !== brandFilter) continue;
+      if (c.series?.trim()) {
         const key = c.series.trim().toLowerCase();
         counts[key] = (counts[key] ?? 0) + 1;
+      } else {
+        unassigned += 1;
       }
     }
-    return counts;
+    return { seriesCodeCounts: counts, unassignedCountForActiveBrand: unassigned };
   }, [brandFilter, allErrorCodes]);
 
   // Filtered Error Codes
@@ -1231,7 +1349,9 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase();
     return allErrorCodes.filter((item) => {
       if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
-      if (
+      if (seriesFilter === GENERAL_SERIES_KEY) {
+        if ((item.series ?? '').trim().length > 0) return false;
+      } else if (
         seriesFilter !== 'all' &&
         (item.series ?? '').trim().toLowerCase() !== seriesFilter.toLowerCase()
       ) {
@@ -1271,7 +1391,12 @@ export default function App() {
   ]);
 
   const activeDesktopCode = useMemo(() => {
-    return allErrorCodes.find((c) => c.id === selectedCodeId) ?? filteredCodes[0] ?? allErrorCodes[0];
+    return (
+      filteredCodes.find((c) => c.id === selectedCodeId) ??
+      filteredCodes[0] ??
+      allErrorCodes.find((c) => c.id === selectedCodeId) ??
+      allErrorCodes[0]
+    );
   }, [allErrorCodes, selectedCodeId, filteredCodes]);
 
   const activeModalCode = useMemo(() => {
@@ -1488,6 +1613,19 @@ export default function App() {
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
+    if (id !== 'all' && (seriesByBrand[id]?.length ?? 0) > 0) {
+      setBrowseStep('series');
+    } else {
+      setBrowseStep('codes');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleEnterSeries = (seriesKey: string) => {
+    setSeriesFilter(seriesKey);
+    setSearchQuery('');
+    setCategoryFilter('all');
+    setOnlyBookmarks(false);
     setBrowseStep('codes');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1502,30 +1640,38 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleBackFromCodes = () => {
+    if (activeBrand && (seriesByBrand[activeBrand.id]?.length ?? 0) > 0 && !onlyBookmarks) {
+      setSeriesFilter('all');
+      setSearchQuery('');
+      setCategoryFilter('all');
+      setBrowseStep('series');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      handleBackToBrands();
+    }
+  };
+
   const handleResetFilters = () => {
     setSearchQuery('');
-    setSeriesFilter('all');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
     if (browseStep !== 'codes') {
+      setSeriesFilter('all');
       setBrandFilter('all');
     }
   };
 
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    brandFilter !== 'all' ||
-    seriesFilter !== 'all' ||
-    categoryFilter !== 'all' ||
-    onlyBookmarks;
+  const isDirectSearchOrFilter =
+    searchQuery.trim() !== '' || categoryFilter !== 'all' || onlyBookmarks;
 
-  const showCodesList =
-    browseStep === 'codes' ||
-    searchQuery.trim() !== '' ||
-    categoryFilter !== 'all' ||
-    onlyBookmarks;
+  const hasActiveFilters =
+    isDirectSearchOrFilter || brandFilter !== 'all' || seriesFilter !== 'all';
 
   const activeBrand = brandFilter !== 'all' ? brandMap[brandFilter] : undefined;
+  const activeBrandHasSeries = Boolean(activeBrand && (seriesByBrand[activeBrand.id]?.length ?? 0) > 0);
+  const showBrandsStep = !isDirectSearchOrFilter && browseStep === 'brands';
+  const showSeriesStep = !isDirectSearchOrFilter && browseStep === 'series' && Boolean(activeBrand);
   const BackChevron = isAr ? ChevronRight : ChevronLeft;
 
   return (
@@ -1643,385 +1789,422 @@ export default function App() {
         )}
 
         <main className="flex-1 pb-24 lg:pb-0">
-          {activeView === 'codes' && (
+          {activeView === 'codes' && showBrandsStep && (
+            <div className="mx-auto max-w-5xl space-y-4 p-3.5 sm:space-y-5 sm:p-6">
+              {/* Step 1: Clean Title & Quick Direct Search */}
+              <div className="flex items-end justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
+                    {t('دليل أكواد أعطال التكييف', 'Guide des codes erreur AC', 'AC Error Codes Guide')}
+                  </h1>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
+                    {t(
+                      'اختر الماركة أولاً ثم السلسلة لعرض الأكواد بشكل منظم.',
+                      'Choisissez d’abord la marque puis la série pour accéder aux codes.',
+                      'Select a brand first, then its series to browse codes cleanly.'
+                    )}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
+                    {t(
+                      `${allErrorCodes.length} كود`,
+                      `${allErrorCodes.length} codes`,
+                      `${allErrorCodes.length} codes`
+                    )}
+                  </div>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateCodeModal()}
+                      className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">
+                        {t('إضافة كود', 'Ajouter un code', 'Add code')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Prominent Search + Quick Bookmark Shortcut */}
+              <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
+                <div className="relative">
+                  <Search
+                    className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
+                      isAr ? 'right-3.5' : 'left-3.5'
+                    }`}
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t(
+                      'ابحث مباشرة بالكود (E1, CH05, U4) أو وصف العطل...',
+                      'Rechercher un code (E1, CH05, U4) ou une panne...',
+                      'Search by code (E1, CH05, U4) or fault description...'
+                    )}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlyBookmarks(true);
+                      setBrowseStep('codes');
+                    }}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-all hover:bg-white active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <Bookmark className="h-3.5 w-3.5" />
+                    {t(
+                      `المحفوظة (${bookmarks.length})`,
+                      `Favoris (${bookmarks.length})`,
+                      `Saved (${bookmarks.length})`
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Direct-Entry Brands Grid */}
+              <BrandBrowserBar
+                brands={allBrands}
+                codeCountByBrand={codeCountByBrand}
+                seriesCountByBrand={seriesCountByBrand}
+                totalCodes={allErrorCodes.length}
+                isAdmin={isAdmin}
+                onEnterBrand={handleEnterBrand}
+                onDeleteBrand={handleDeleteAnyBrand}
+              />
+            </div>
+          )}
+
+          {activeView === 'codes' && showSeriesStep && activeBrand && (
+            <div className="mx-auto max-w-4xl p-3.5 sm:p-6">
+              <SeriesBrowserView
+                brand={activeBrand}
+                seriesList={seriesByBrand[activeBrand.id] ?? []}
+                seriesCodeCounts={seriesCodeCounts}
+                unassignedCount={unassignedCountForActiveBrand}
+                totalBrandCodes={codeCountByBrand[activeBrand.id] ?? 0}
+                isAdmin={isAdmin}
+                onBackToBrands={handleBackToBrands}
+                onSelectSeries={handleEnterSeries}
+                onAddSeries={handleQuickAddSeries}
+                onRemoveSeries={handleQuickRemoveSeries}
+                onDeleteBrand={handleDeleteAnyBrand}
+              />
+            </div>
+          )}
+
+          {activeView === 'codes' && !showBrandsStep && !showSeriesStep && (
             <div className="grid min-h-[calc(100dvh-4rem)] xl:grid-cols-12">
               <div className="flex min-w-0 flex-col space-y-3.5 p-3.5 sm:space-y-4 sm:p-6 xl:col-span-7">
-                {!showCodesList ? (
-                  <>
-                    {/* Step 1: Clean Title & Quick Direct Search */}
-                    <div className="flex items-end justify-between gap-2">
-                      <div>
-                        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-                          {t('دليل أكواد أعطال التكييف', 'Guide des codes erreur AC', 'AC Error Codes Guide')}
-                        </h1>
-                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
-                          {t(
-                            'اضغط على أي ماركة للدخول مباشرةً إلى قائمة أعطالها.',
-                            'Appuyez sur une marque pour ouvrir directement sa liste de codes.',
-                            'Tap any brand to open its error codes list directly.'
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <div className="text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
-                          {t(
-                            `${allErrorCodes.length} كود`,
-                            `${allErrorCodes.length} codes`,
-                            `${allErrorCodes.length} codes`
-                          )}
-                        </div>
-                        {isAdmin && (
+                {/* Step 3: Clean Breadcrumb + Codes List Header */}
+                <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
+                  <div className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    <button
+                      type="button"
+                      onClick={handleBackToBrands}
+                      className="font-semibold text-[#0b63ce] hover:underline dark:text-blue-400"
+                    >
+                      {t('الماركات', 'Marques', 'Brands')}
+                    </button>
+                    {activeBrand && (
+                      <>
+                        <span aria-hidden="true">/</span>
+                        {activeBrandHasSeries ? (
                           <button
                             type="button"
-                            onClick={() => openCreateCodeModal()}
-                            className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                            onClick={handleBackFromCodes}
+                            className="font-semibold text-[#0b63ce] hover:underline dark:text-blue-400"
                           >
-                            <Plus className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">
-                              {t('إضافة كود', 'Ajouter un code', 'Add code')}
-                            </span>
+                            {getBrandDisplayName(activeBrand, lang, activeBrand.id)}
                           </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Prominent Search + Quick Bookmark Shortcut */}
-                    <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
-                      <div className="relative">
-                        <Search
-                          className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
-                            isAr ? 'right-3.5' : 'left-3.5'
-                          }`}
-                        />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder={t(
-                            'ابحث مباشرة بالكود (E1, CH05, U4) أو وصف العطل...',
-                            'Rechercher un code (E1, CH05, U4) ou une panne...',
-                            'Search by code (E1, CH05, U4) or fault description...'
-                          )}
-                          className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
-                        />
-                      </div>
-
-                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOnlyBookmarks(true);
-                            setBrowseStep('codes');
-                          }}
-                          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-all hover:bg-white active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        >
-                          <Bookmark className="h-3.5 w-3.5" />
-                          {t(
-                            `المحفوظة (${bookmarks.length})`,
-                            `Favoris (${bookmarks.length})`,
-                            `Saved (${bookmarks.length})`
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Direct-Entry Brands Grid */}
-                    <BrandBrowserBar
-                      brands={allBrands}
-                      codeCountByBrand={codeCountByBrand}
-                      totalCodes={allErrorCodes.length}
-                      onEnterBrand={handleEnterBrand}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {/* Step 2: Entered Brand / Codes List Header with Back Button */}
-                    <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={handleBackToBrands}
-                          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] hover:text-[#0b63ce] active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
-                        >
-                          <BackChevron className="h-4 w-4" />
-                          <span>{t('الماركات', 'Marques', 'Brands')}</span>
-                        </button>
-
-                        {activeBrand ? (
-                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                            <span className="code-ltr flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-xs font-extrabold text-white">
-                              {getBrandInitials(activeBrand)}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                                {getBrandDisplayName(activeBrand, lang, activeBrand.id)}
-                              </h1>
-                              <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                                {t(
-                                  `${filteredCodes.length} كود`,
-                                  `${filteredCodes.length} code${filteredCodes.length > 1 ? 's' : ''}`,
-                                  `${filteredCodes.length} code${filteredCodes.length !== 1 ? 's' : ''}`
-                                )}
-                                {activeBrand.codeFormatHint ? ` · ${activeBrand.codeFormatHint}` : ''}
-                              </p>
-                            </div>
-                          </div>
                         ) : (
-                          <div className="min-w-0 flex-1">
-                            <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                              {onlyBookmarks
-                                ? t('الأكواد المحفوظة', 'Codes favoris', 'Saved codes')
-                                : t('جميع الماركات', 'Toutes les marques', 'All brands')}
-                            </h1>
-                            <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                              {t(
-                                `${filteredCodes.length} من ${allErrorCodes.length} كود`,
-                                `${filteredCodes.length} / ${allErrorCodes.length} codes`,
-                                `${filteredCodes.length} / ${allErrorCodes.length} codes`
-                              )}
-                            </p>
-                          </div>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {getBrandDisplayName(activeBrand, lang, activeBrand.id)}
+                          </span>
                         )}
+                      </>
+                    )}
+                    {seriesFilter !== 'all' && (
+                      <>
+                        <span aria-hidden="true">/</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {seriesFilter === GENERAL_SERIES_KEY
+                            ? t('أكواد عامة', 'Codes généraux', 'General codes')
+                            : seriesFilter}
+                        </span>
+                      </>
+                    )}
+                  </div>
 
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openCreateCodeModal({
-                                brandId: brandFilter !== 'all' ? brandFilter : undefined,
-                                series: seriesFilter !== 'all' ? seriesFilter : undefined,
-                                category: categoryFilter !== 'all' ? categoryFilter : undefined,
-                              })
-                            }
-                            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
-                          >
-                            <Plus className="h-4 w-4" />
-                            <span className="hidden sm:inline">
-                              {t('إضافة كود', 'Ajouter un code', 'Add code')}
-                            </span>
-                          </button>
-                        )}
-                      </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleBackFromCodes}
+                      className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] hover:text-[#0b63ce] active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+                    >
+                      <BackChevron className="h-4 w-4" />
+                      <span>
+                        {activeBrand && activeBrandHasSeries && !onlyBookmarks
+                          ? t('السلاسل', 'Séries', 'Series')
+                          : t('الماركات', 'Marques', 'Brands')}
+                      </span>
+                    </button>
 
-                      {/* Visible Series Chips with Counts inside the entered brand */}
-                      {activeBrand && availableSeries.length > 0 && (
-                        <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800/80">
-                          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            <Layers className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
-                            <span>
-                              {t('اختر السلسلة', 'Filtrer par série', 'Filter by series')}
-                            </span>
-                          </div>
-                          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setSeriesFilter('all')}
-                              className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors active:scale-[0.98] ${
-                                seriesFilter === 'all'
-                                  ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
-                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                              }`}
-                            >
-                              {t(
-                                `الكل (${codeCountByBrand[activeBrand.id] ?? 0})`,
-                                `Toutes (${codeCountByBrand[activeBrand.id] ?? 0})`,
-                                `All (${codeCountByBrand[activeBrand.id] ?? 0})`
-                              )}
-                            </button>
-                            {availableSeries.map((s) => {
-                              const isSeriesActive = seriesFilter === s;
-                              const sCount = seriesCodeCounts[s.trim().toLowerCase()] ?? 0;
-                              return (
-                                <button
-                                  key={s}
-                                  type="button"
-                                  onClick={() => setSeriesFilter(s)}
-                                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors active:scale-[0.98] ${
-                                    isSeriesActive
-                                      ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
-                                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                                  }`}
-                                >
-                                  {s} <span className="code-ltr font-medium opacity-70">{sCount}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Compact Search + Simplified Filters */}
-                    <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-[#0f1724] sm:p-3.5">
-                      <div className="relative">
-                        <Search
-                          className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
-                            isAr ? 'right-3.5' : 'left-3.5'
-                          }`}
-                        />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder={
-                            activeBrand
-                              ? t(
-                                  `ابحث داخل ${getBrandDisplayName(activeBrand, lang)}...`,
-                                  `Rechercher dans ${getBrandDisplayName(activeBrand, lang)}...`,
-                                  `Search in ${getBrandDisplayName(activeBrand, lang)}...`
-                                )
-                              : t(
-                                  'ابحث بالكود (E1, CH05, U4) أو وصف العطل...',
-                                  'Rechercher un code (E1, CH05, U4) ou une panne...',
-                                  'Search by code (E1, CH05, U4) or fault description...'
-                                )
-                          }
-                          className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
-                        />
-                        {searchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setSearchQuery('')}
-                            aria-label={t('مسح البحث', 'Effacer la recherche', 'Clear search')}
-                            className={`absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
-                              isAr ? 'left-2' : 'right-2'
-                            }`}
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCategoryFilter('all');
-                            setOnlyBookmarks(false);
-                          }}
-                          className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                            categoryFilter === 'all' && !onlyBookmarks
-                              ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                          }`}
-                        >
-                          {t('الكل', 'Tous', 'All')}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setOnlyBookmarks((v) => !v)}
-                          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                            onlyBookmarks
-                              ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                          }`}
-                        >
-                          <Bookmark
-                            className="h-3.5 w-3.5"
-                            fill={onlyBookmarks ? 'currentColor' : 'none'}
-                          />
-                          {t(
-                            `المحفوظة (${bookmarks.length})`,
-                            `Favoris (${bookmarks.length})`,
-                            `Saved (${bookmarks.length})`
-                          )}
-                        </button>
-
-                        {CATEGORIES.map((cat) => (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() =>
-                              setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)
-                            }
-                            className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
-                              categoryFilter === cat.id
-                                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-                                : 'border-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            {getCategoryLabel(cat, lang)}
-                          </button>
-                        ))}
-
-                        {(searchQuery.trim() !== '' ||
-                          seriesFilter !== 'all' ||
-                          categoryFilter !== 'all' ||
-                          onlyBookmarks) && (
-                          <button
-                            type="button"
-                            onClick={handleResetFilters}
-                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            {t('مسح', 'Réinit.', 'Clear')}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Results Section */}
-                    {filteredCodes.length === 0 ? (
-                      <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-[#0f1724]">
-                        <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                          {onlyBookmarks
-                            ? t(
-                                'لم تقم بحفظ أي كود عطل بعد.',
-                                'Aucun code enregistré en favori.',
-                                'No saved error codes yet.'
-                              )
-                            : t(
-                                'لا توجد أكواد مطابقة لخيارات البحث الحالية.',
-                                'Aucun code ne correspond à votre recherche.',
-                                'No error codes match your search.'
-                              )}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          {t(
-                            'جرّب مسح الفلاتر أو العودة لاختيار ماركة أخرى.',
-                            'Effacez les filtres ou revenez à la liste des marques.',
-                            'Clear filters or go back to select another brand.'
-                          )}
-                        </p>
-                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openCreateCodeModal({
-                                  brandId: brandFilter !== 'all' ? brandFilter : undefined,
-                                  series: seriesFilter !== 'all' ? seriesFilter : undefined,
-                                  category: categoryFilter !== 'all' ? categoryFilter : undefined,
-                                })
-                              }
-                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
-                            >
-                              <Plus className="h-4 w-4" />
-                              {t('إضافة كود هنا', 'Ajouter un code ici', 'Add code here')}
-                            </button>
-                          )}
-                          {hasActiveFilters && (
-                            <button
-                              type="button"
-                              onClick={handleResetFilters}
-                              className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                            >
-                              {t('مسح الفلاتر', 'Effacer les filtres', 'Clear filters')}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={handleBackToBrands}
-                            className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                          >
-                            {t('العودة للماركات', 'Retour aux marques', 'Back to brands')}
-                          </button>
+                    {activeBrand ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span className="code-ltr flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-xs font-extrabold text-white">
+                          {getBrandInitials(activeBrand)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
+                            {seriesFilter === GENERAL_SERIES_KEY
+                              ? `${getBrandDisplayName(activeBrand, lang, activeBrand.id)} — ${t('أكواد عامة', 'Codes généraux', 'General codes')}`
+                              : seriesFilter !== 'all'
+                              ? `${getBrandDisplayName(activeBrand, lang, activeBrand.id)} · ${seriesFilter}`
+                              : getBrandDisplayName(activeBrand, lang, activeBrand.id)}
+                          </h1>
+                          <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                            {t(
+                              `${filteredCodes.length} كود`,
+                              `${filteredCodes.length} code${filteredCodes.length > 1 ? 's' : ''}`,
+                              `${filteredCodes.length} code${filteredCodes.length !== 1 ? 's' : ''}`
+                            )}
+                            {activeBrand.codeFormatHint ? ` · ${activeBrand.codeFormatHint}` : ''}
+                          </p>
                         </div>
                       </div>
                     ) : (
+                      <div className="min-w-0 flex-1">
+                        <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
+                          {onlyBookmarks
+                            ? t('الأكواد المحفوظة', 'Codes favoris', 'Saved codes')
+                            : t('جميع الماركات', 'Toutes les marques', 'All brands')}
+                        </h1>
+                        <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                          {t(
+                            `${filteredCodes.length} من ${allErrorCodes.length} كود`,
+                            `${filteredCodes.length} / ${allErrorCodes.length} codes`,
+                            `${filteredCodes.length} / ${allErrorCodes.length} codes`
+                          )}
+                        </p>
+                      </div>
+                    )}
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCreateCodeModal({
+                            brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                            series:
+                              seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                ? seriesFilter
+                                : undefined,
+                            category: categoryFilter !== 'all' ? categoryFilter : undefined,
+                          })
+                        }
+                        className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span className="hidden sm:inline">
+                          {t('إضافة كود', 'Ajouter un code', 'Add code')}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Compact Search + Simplified Filters */}
+                <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-[#0f1724] sm:p-3.5">
+                  <div className="relative">
+                    <Search
+                      className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
+                        isAr ? 'right-3.5' : 'left-3.5'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        activeBrand
+                          ? t(
+                              `ابحث داخل ${
+                                seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                  ? `${getBrandDisplayName(activeBrand, lang)} ${seriesFilter}`
+                                  : getBrandDisplayName(activeBrand, lang)
+                              }...`,
+                              `Rechercher dans ${
+                                seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                  ? `${getBrandDisplayName(activeBrand, lang)} ${seriesFilter}`
+                                  : getBrandDisplayName(activeBrand, lang)
+                              }...`,
+                              `Search in ${
+                                seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                  ? `${getBrandDisplayName(activeBrand, lang)} ${seriesFilter}`
+                                  : getBrandDisplayName(activeBrand, lang)
+                              }...`
+                            )
+                          : t(
+                              'ابحث بالكود (E1, CH05, U4) أو وصف العطل...',
+                              'Rechercher un code (E1, CH05, U4) ou une panne...',
+                              'Search by code (E1, CH05, U4) or fault description...'
+                            )
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label={t('مسح البحث', 'Effacer la recherche', 'Clear search')}
+                        className={`absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
+                          isAr ? 'left-2' : 'right-2'
+                        }`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter('all');
+                        setOnlyBookmarks(false);
+                      }}
+                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                        categoryFilter === 'all' && !onlyBookmarks
+                          ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
+                    >
+                      {t('الكل', 'Tous', 'All')}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOnlyBookmarks((v) => !v)}
+                      className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
+                        onlyBookmarks
+                          ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
+                    >
+                      <Bookmark
+                        className="h-3.5 w-3.5"
+                        fill={onlyBookmarks ? 'currentColor' : 'none'}
+                      />
+                      {t(
+                        `المحفوظة (${bookmarks.length})`,
+                        `Favoris (${bookmarks.length})`,
+                        `Saved (${bookmarks.length})`
+                      )}
+                    </button>
+
+                    {CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() =>
+                          setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)
+                        }
+                        className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
+                          categoryFilter === cat.id
+                            ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                            : 'border-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {getCategoryLabel(cat, lang)}
+                      </button>
+                    ))}
+
+                    {isDirectSearchOrFilter && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        {t('مسح', 'Réinit.', 'Clear')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Results Section */}
+                {filteredCodes.length === 0 ? (
+                  <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-[#0f1724]">
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                      {onlyBookmarks
+                        ? t(
+                            'لم تقم بحفظ أي كود عطل بعد.',
+                            'Aucun code enregistré en favori.',
+                            'No saved error codes yet.'
+                          )
+                        : t(
+                            'لا توجد أكواد مطابقة لخيارات البحث الحالية.',
+                            'Aucun code ne correspond à votre recherche.',
+                            'No error codes match your search.'
+                          )}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {t(
+                        'جرّب مسح الفلاتر أو العودة لاختيار سلسلة أو ماركة أخرى.',
+                        'Effacez les filtres ou revenez choisir une autre série ou marque.',
+                        'Clear filters or go back to select another series or brand.'
+                      )}
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCreateCodeModal({
+                              brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                              series:
+                                seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                  ? seriesFilter
+                                  : undefined,
+                              category: categoryFilter !== 'all' ? categoryFilter : undefined,
+                            })
+                          }
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
+                        >
+                          <Plus className="h-4 w-4" />
+                          {t('إضافة كود هنا', 'Ajouter un code ici', 'Add code here')}
+                        </button>
+                      )}
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={handleResetFilters}
+                          className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {t('مسح الفلاتر', 'Effacer les filtres', 'Clear filters')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleBackFromCodes}
+                        className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {activeBrand && activeBrandHasSeries && !onlyBookmarks
+                          ? t('العودة للسلاسل', 'Retour aux séries', 'Back to series')
+                          : t('العودة للماركات', 'Retour aux marques', 'Back to brands')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                   <>
-                    {/* Mobile Card List (simplified, uniform clean blue code tile) */}
+                    {/* Mobile Card List */}
                     <div className="space-y-2.5 md:hidden">
                       {filteredCodes.map((raw) => {
                         const item = getLocalizedErrorCode(raw, lang);
@@ -2127,121 +2310,119 @@ export default function App() {
                       })}
                     </div>
 
-                    {/* Desktop Table (simplified, no severity column) */}
+                    {/* Desktop Table */}
                     <div className="card-elevated hidden flex-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724] md:block">
-                        <table className="w-full text-start text-sm">
-                          <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-                            <tr>
-                              <th className="px-4 py-3 font-semibold">{t('الكود', 'Code', 'Code')}</th>
-                              <th className="px-4 py-3 font-semibold">
-                                {t('العطل والماركة', 'Panne & marque', 'Fault & brand')}
-                              </th>
-                              <th className="px-4 py-3 text-end font-semibold">
-                                {t('حفظ', 'Favori', 'Save')}
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                            {filteredCodes.map((raw) => {
-                              const item = getLocalizedErrorCode(raw, lang);
-                              const brand = brandMap[raw.brandId];
-                              const category = CATEGORY_MAP[raw.category];
-                              const isSelected = activeDesktopCode?.id === raw.id;
-                              const isSaved = bookmarks.includes(raw.id);
-                              return (
-                                <tr
-                                  key={raw.id}
-                                  onClick={() => handleRowClick(raw)}
-                                  className={`cursor-pointer transition-colors duration-100 ${
-                                    isSelected
-                                      ? 'bg-[#eff6ff]/85 dark:bg-[#0b63ce]/15'
-                                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                                  }`}
-                                >
-                                  <td className="whitespace-nowrap px-4 py-3 align-top">
-                                    <span
-                                      className={`code-ltr text-base font-bold ${
-                                        isSelected
-                                          ? 'text-[#0b63ce] dark:text-blue-400'
-                                          : 'text-slate-900 dark:text-slate-100'
-                                      }`}
-                                    >
-                                      {raw.code}
-                                    </span>
-                                  </td>
-                                  <td className="px-4 py-3 align-top">
-                                    <div className="font-semibold leading-snug text-slate-900 dark:text-slate-100">
-                                      {item.title}
-                                    </div>
-                                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                      <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
-                                      {raw.series && (
-                                        <>
-                                          <span aria-hidden="true">·</span>
-                                          <span className="font-medium text-slate-700 dark:text-slate-300">
-                                            {raw.series}
-                                          </span>
-                                        </>
-                                      )}
-                                      <span aria-hidden="true">·</span>
-                                      <span>{getCategoryLabel(category, lang, raw.category)}</span>
-                                      {raw.isCustom && (
-                                        <>
-                                          <span aria-hidden="true">·</span>
-                                          <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                            {t('كود مخصص', 'Code personnalisé', 'Custom code')}
-                                          </span>
-                                        </>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="whitespace-nowrap px-4 py-3 text-end align-top">
-                                    <div className="inline-flex items-center gap-1">
-                                      {isAdmin && (
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            openEditCodeModal(raw);
-                                          }}
-                                          aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
-                                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
-                                        >
-                                          <Pencil className="h-4 w-4" />
-                                        </button>
-                                      )}
+                      <table className="w-full text-start text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3 font-semibold">{t('الكود', 'Code', 'Code')}</th>
+                            <th className="px-4 py-3 font-semibold">
+                              {t('العطل والماركة', 'Panne & marque', 'Fault & brand')}
+                            </th>
+                            <th className="px-4 py-3 text-end font-semibold">
+                              {t('حفظ', 'Favori', 'Save')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {filteredCodes.map((raw) => {
+                            const item = getLocalizedErrorCode(raw, lang);
+                            const brand = brandMap[raw.brandId];
+                            const category = CATEGORY_MAP[raw.category];
+                            const isSelected = activeDesktopCode?.id === raw.id;
+                            const isSaved = bookmarks.includes(raw.id);
+                            return (
+                              <tr
+                                key={raw.id}
+                                onClick={() => handleRowClick(raw)}
+                                className={`cursor-pointer transition-colors duration-100 ${
+                                  isSelected
+                                    ? 'bg-[#eff6ff]/85 dark:bg-[#0b63ce]/15'
+                                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                                }`}
+                              >
+                                <td className="whitespace-nowrap px-4 py-3 align-top">
+                                  <span
+                                    className={`code-ltr text-base font-bold ${
+                                      isSelected
+                                        ? 'text-[#0b63ce] dark:text-blue-400'
+                                        : 'text-slate-900 dark:text-slate-100'
+                                    }`}
+                                  >
+                                    {raw.code}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 align-top">
+                                  <div className="font-semibold leading-snug text-slate-900 dark:text-slate-100">
+                                    {item.title}
+                                  </div>
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                    <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
+                                    {raw.series && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-medium text-slate-700 dark:text-slate-300">
+                                          {raw.series}
+                                        </span>
+                                      </>
+                                    )}
+                                    <span aria-hidden="true">·</span>
+                                    <span>{getCategoryLabel(category, lang, raw.category)}</span>
+                                    {raw.isCustom && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                          {t('كود مخصص', 'Code personnalisé', 'Custom code')}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-end align-top">
+                                  <div className="inline-flex items-center gap-1">
+                                    {isAdmin && (
                                       <button
                                         type="button"
                                         onClick={(e) => {
                                           e.stopPropagation();
-                                          toggleBookmark(raw.id);
+                                          openEditCodeModal(raw);
                                         }}
-                                        aria-label={
-                                          isSaved
-                                            ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
-                                            : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
-                                        }
-                                        className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
-                                          isSaved
-                                            ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
-                                            : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-                                        }`}
+                                        aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
                                       >
-                                        <Bookmark
-                                          className="h-4 w-4"
-                                          fill={isSaved ? 'currentColor' : 'none'}
-                                        />
+                                        <Pencil className="h-4 w-4" />
                                       </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </>
-                    )}
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleBookmark(raw.id);
+                                      }}
+                                      aria-label={
+                                        isSaved
+                                          ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
+                                          : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
+                                      }
+                                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+                                        isSaved
+                                          ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
+                                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                                      }`}
+                                    >
+                                      <Bookmark
+                                        className="h-4 w-4"
+                                        fill={isSaved ? 'currentColor' : 'none'}
+                                      />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </>
                 )}
               </div>
@@ -2332,6 +2513,7 @@ export default function App() {
                 onRefreshUsers={handleRefreshAdminUsers}
                 settings={settings}
                 brands={allBrands}
+                hiddenBuiltInBrands={hiddenBuiltInBrands}
                 brandMap={brandMap}
                 allCodes={allErrorCodes}
                 hiddenBuiltInCodes={hiddenBuiltInCodes}
@@ -2342,7 +2524,8 @@ export default function App() {
                 onDeleteUser={handleDeleteUser}
                 onSaveSettings={handleSaveSettings}
                 onSaveBrand={handleSaveBrand}
-                onDeleteCustomBrand={handleDeleteCustomBrand}
+                onDeleteBrand={handleDeleteAnyBrand}
+                onRestoreBrand={handleRestoreBrand}
                 onOpenCreateCode={(preset) => openCreateCodeModal(preset)}
                 onOpenEditCode={openEditCodeModal}
                 onDeleteAnyCode={handleDeleteOrHideCode}
@@ -2425,7 +2608,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => {
-                  if (item.id === 'codes' && activeView === 'codes' && showCodesList) {
+                  if (item.id === 'codes' && activeView === 'codes' && !showBrandsStep) {
                     handleBackToBrands();
                   } else {
                     setActiveView(item.id);

@@ -33,6 +33,8 @@ export interface Brand {
   codeFormatHint: string;
   series?: string[];
   isCustom?: boolean;
+  isOverride?: boolean;
+  isDeleted?: boolean;
 }
 
 export interface MeasurementCheck {

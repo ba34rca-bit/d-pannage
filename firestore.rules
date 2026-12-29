@@ -163,6 +163,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series',
+          'isOverride', 'isDeleted',
           'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 60
@@ -172,6 +173,8 @@ service cloud.firestore {
         && data.series is list
         && data.series.size() <= 30
         && (data.series.size() == 0 || (data.series[0] is string && data.series[0].size() >= 1 && data.series[0].size() <= 60))
+        && (!('isOverride' in data) || data.isOverride is bool)
+        && (!('isDeleted' in data) || data.isDeleted is bool)
         && isValidId(data.createdBy)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -324,7 +327,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series', 'updatedAt'
+          'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series',
+          'isOverride', 'isDeleted', 'updatedAt'
         ]);
 
       allow delete: if isAdmin() && isValidId(brandId);

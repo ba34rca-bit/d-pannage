@@ -69,6 +69,7 @@ interface AdminPanelProps {
   onRefreshUsers?: () => Promise<void>;
   settings: PublicSettings;
   brands: Brand[];
+  hiddenBuiltInBrands: Brand[];
   brandMap: Record<string, Brand>;
   allCodes: ErrorCode[];
   hiddenBuiltInCodes: ErrorCode[];
@@ -86,7 +87,8 @@ interface AdminPanelProps {
     codeFormatHint: string;
     series: string[];
   }) => Promise<string | void>;
-  onDeleteCustomBrand: (id: string) => Promise<void>;
+  onDeleteBrand: (brand: Brand) => Promise<void>;
+  onRestoreBrand: (brandId: string) => Promise<void>;
   onOpenCreateCode: (preset?: { brandId?: string; category?: FaultCategory }) => void;
   onOpenEditCode: (code: ErrorCode) => void;
   onDeleteAnyCode: (code: ErrorCode) => Promise<void>;
@@ -114,6 +116,7 @@ export function AdminPanel({
   onRefreshUsers,
   settings,
   brands = BRANDS,
+  hiddenBuiltInBrands = [],
   brandMap = BRAND_MAP,
   allCodes,
   hiddenBuiltInCodes,
@@ -124,7 +127,8 @@ export function AdminPanel({
   onDeleteUser,
   onSaveSettings,
   onSaveBrand,
-  onDeleteCustomBrand,
+  onDeleteBrand,
+  onRestoreBrand,
   onOpenCreateCode,
   onOpenEditCode,
   onDeleteAnyCode,
@@ -186,6 +190,7 @@ export function AdminPanel({
   const [brandFeedback, setBrandFeedback] = useState<string | null>(null);
   const [newSeriesByBrand, setNewSeriesByBrand] = useState<Record<string, string>>({});
   const [busyBrandId, setBusyBrandId] = useState<string | null>(null);
+  const [confirmDeleteBrandId, setConfirmDeleteBrandId] = useState<string | null>(null);
   const [brandSearch, setBrandSearch] = useState('');
 
   // Team Logs edit state
@@ -1438,23 +1443,105 @@ export function AdminPanel({
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
 
-                      {b.isCustom && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void onDeleteCustomBrand(b.id)}
-                          aria-label={t('حذف الماركة', 'Supprimer la marque', 'Delete brand')}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
-                        >
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={async () => {
+                          if (confirmDeleteBrandId !== b.id) {
+                            setConfirmDeleteBrandId(b.id);
+                            return;
+                          }
+                          setBusyBrandId(b.id);
+                          try {
+                            await onDeleteBrand(b);
+                            setConfirmDeleteBrandId(null);
+                          } finally {
+                            setBusyBrandId(null);
+                          }
+                        }}
+                        title={
+                          b.isCustom
+                            ? t('حذف الماركة نهائياً', 'Supprimer la marque', 'Delete brand')
+                            : t('حذف / إخفاء قسم الماركة', 'Masquer la marque', 'Hide / delete brand')
+                        }
+                        aria-label={t('حذف الماركة', 'Supprimer la marque', 'Delete brand')}
+                        className={`flex h-8 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          confirmDeleteBrandId === b.id
+                            ? 'bg-red-600 text-white hover:bg-red-700'
+                            : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30'
+                        }`}
+                      >
+                        {confirmDeleteBrandId === b.id ? (
+                          t('تأكيد', 'OK', 'OK')
+                        ) : (
                           <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+                        )}
+                      </button>
                     </div>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          {hiddenBuiltInBrands.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20">
+              <div className="border-b border-amber-200/70 px-5 py-3 dark:border-amber-900/50">
+                <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                  {t(
+                    `أقسام الماركات المخفية / المحذوفة (${hiddenBuiltInBrands.length})`,
+                    `Marques masquées (${hiddenBuiltInBrands.length})`,
+                    `Hidden brand sections (${hiddenBuiltInBrands.length})`
+                  )}
+                </h3>
+                <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-300/80">
+                  {t(
+                    'يمكنك استعادة أي ماركة أساسية في أي وقت مع كامل أكوادها.',
+                    'Vous pouvez restaurer n’importe quelle marque intégrée avec ses codes.',
+                    'Restore any built-in brand section at any time with all its codes.'
+                  )}
+                </p>
+              </div>
+              <div className="divide-y divide-amber-200/60 dark:divide-amber-900/40">
+                {hiddenBuiltInBrands.map((hb) => {
+                  const isBusy = busyBrandId === hb.id;
+                  return (
+                    <div
+                      key={hb.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
+                          {isAr ? `${hb.nameAr} — ${hb.nameEn}` : getBrandDisplayName(hb, lang)}
+                        </div>
+                        {hb.origin && (
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {hb.origin}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={async () => {
+                          setBusyBrandId(hb.id);
+                          try {
+                            await onRestoreBrand(hb.id);
+                          } finally {
+                            setBusyBrandId(null);
+                          }
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>{t('استعادة القسم', 'Restaurer', 'Restore')}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
