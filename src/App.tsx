@@ -52,7 +52,7 @@ import type {
   UserRole,
   UserStatus,
 } from './types';
-import { BRANDS, CATEGORIES, CATEGORY_MAP, SEVERITY_META } from './data/brands';
+import { BRANDS, CATEGORIES, CATEGORY_MAP } from './data/brands';
 import { ERROR_CODES } from './data/errorCodes';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import {
@@ -72,7 +72,7 @@ import { TechTools } from './components/TechTools';
 import { ServiceLog } from './components/ServiceLog';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { AuthGate } from './components/AuthGate';
-import { AdminPanel } from './components/AdminPanel';
+import { AdminPanel, type CustomCodePayload } from './components/AdminPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
@@ -81,32 +81,44 @@ import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
   getCategoryLabel,
-  getSeverityLabel,
   mapAuthErrorLocalized,
 } from './data/translations';
 import { getLocalizedErrorCode } from './data/errorCodesFr';
+import {
+  getAppDisplayName,
+  getLogoInitial,
+  getSafeHeroImageUrl,
+  getSafeLogoUrl,
+} from './utils/branding';
 
 const DEFAULT_SETTINGS: PublicSettings = {
   allowRegistration: true,
   maintenanceMode: false,
   announcement: '',
+  appName: '',
+  tagline: '',
+  websiteUrl: '',
+  logoUrl: '',
+  heroImageUrl: '',
+  pressureUnit: 'bar',
+  tempUnit: 'C',
 };
 
 export default function App() {
-  const { lang, isFr } = useLanguage();
+  const { lang, isAr, t } = useLanguage();
   const langRef = useRef(lang);
   langRef.current = lang;
 
   const viewTitles: Record<AppView, string> = useMemo(
     () => ({
-      codes: isFr ? 'Guide des codes erreur' : 'دليل أكواد الأعطال',
-      diagram: isFr ? 'Schéma interactif' : 'مخطط الأعطال التفاعلي',
-      wizard: isFr ? 'Diagnostic guidé' : 'المُشخِّص التفاعلي',
-      tools: isFr ? 'Outils technicien' : 'أدوات الفني',
-      log: isFr ? 'Journal d’interventions' : 'سجل الصيانة الميداني',
-      admin: isFr ? 'Administration' : 'لوحة إدارة النظام',
+      codes: t('دليل أكواد الأعطال', 'Guide des codes erreur AC', 'AC Error Codes Guide'),
+      diagram: t('مخطط الأعطال التفاعلي', 'Schéma interactif', 'Interactive Diagram'),
+      wizard: t('المُشخِّص التفاعلي', 'Diagnostic guidé', 'Guided Diagnostics'),
+      tools: t('أدوات الفني', 'Outils technicien', 'Technician Tools'),
+      log: t('سجل الصيانة الميداني', 'Journal d’interventions', 'Service Log'),
+      admin: t('لوحة إدارة النظام', 'Administration', 'Administration'),
     }),
-    [isFr]
+    [lang]
   );
 
   // Firebase Auth & RBAC State
@@ -147,7 +159,6 @@ export default function App() {
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
   const [browseStep, setBrowseStep] = useState<'brands' | 'codes'>('brands');
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
-  const [severityFilter, setSeverityFilter] = useState<'all' | SeverityLevel>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
 
   // Selected code
@@ -213,6 +224,13 @@ export default function App() {
             allowRegistration: data.allowRegistration ?? true,
             maintenanceMode: data.maintenanceMode ?? false,
             announcement: data.announcement ?? '',
+            appName: data.appName ?? '',
+            tagline: data.tagline ?? '',
+            websiteUrl: data.websiteUrl ?? '',
+            logoUrl: data.logoUrl ?? '',
+            heroImageUrl: data.heroImageUrl ?? '',
+            pressureUnit: data.pressureUnit === 'psi' ? 'psi' : 'bar',
+            tempUnit: data.tempUnit === 'F' ? 'F' : 'C',
           });
         }
       },
@@ -366,6 +384,8 @@ export default function App() {
         setProfileLoadError(
           langRef.current === 'fr'
             ? 'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet et réessayez.'
+            : langRef.current === 'en'
+            ? 'Unable to load your account data. Check your internet connection and try again.'
             : 'تعذر تحميل بيانات حسابك من الخادم. تحقق من الاتصال بالإنترنت ثم اضغط «إعادة المحاولة».'
         );
       } finally {
@@ -526,9 +546,13 @@ export default function App() {
           code === 'permission-denied'
             ? langRef.current === 'fr'
               ? 'Accès refusé à la liste des inscriptions. Vérifiez que vous êtes connecté avec votre compte Google administrateur vérifié (ba34rca@gmail.com).'
+              : langRef.current === 'en'
+              ? 'Access denied to registration list. Ensure you are signed in with the verified admin Google account (ba34rca@gmail.com).'
               : 'تعذر جلب قائمة طلبات التسجيل بسبب صلاحية الحساب. تأكد من تسجيل الدخول بحساب Google الموثق للإدارة (ba34rca@gmail.com).'
             : langRef.current === 'fr'
             ? 'Impossible de synchroniser les demandes d’inscription pour le moment. Appuyez sur Actualiser.'
+            : langRef.current === 'en'
+            ? 'Unable to sync registration requests right now. Tap Refresh.'
             : 'تعذر تحديث قائمة طلبات التسجيل حالياً. اضغط على زر «تحديث» للمحاولة مجدداً.'
         );
       }
@@ -550,9 +574,13 @@ export default function App() {
         code === 'permission-denied'
           ? langRef.current === 'fr'
             ? 'Accès refusé (permission-denied). Connectez-vous avec votre compte Google vérifié (ba34rca@gmail.com).'
+            : langRef.current === 'en'
+            ? 'Access denied (permission-denied). Sign in with your verified Google account (ba34rca@gmail.com).'
             : 'تم رفض الوصول لقائمة المستخدمين (permission-denied). تأكد من الدخول بحساب Google الموثق (ba34rca@gmail.com).'
           : langRef.current === 'fr'
           ? 'Échec de l’actualisation depuis le serveur. Vérifiez votre connexion Internet.'
+          : langRef.current === 'en'
+          ? 'Failed to refresh from server. Check your internet connection.'
           : 'تعذر التحديث من الخادم. تحقق من الاتصال بالإنترنت وأعد المحاولة.'
       );
     } finally {
@@ -644,9 +672,11 @@ export default function App() {
     } catch (err) {
       console.error('Retry profile load failed:', err);
       setProfileLoadError(
-        lang === 'fr'
-          ? 'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet.'
-          : 'تعذر تحميل بيانات حسابك. تحقق من اتصال الإنترنت وأعد المحاولة.'
+        t(
+          'تعذر تحميل بيانات حسابك. تحقق من اتصال الإنترنت وأعد المحاولة.',
+          'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet.',
+          'Unable to load your account data. Check your internet connection.'
+        )
       );
     } finally {
       setProfileLoading(false);
@@ -760,19 +790,25 @@ export default function App() {
     }
   };
 
-  const handleSaveSettings = async (
-    next: Pick<PublicSettings, 'allowRegistration' | 'maintenanceMode' | 'announcement'>
-  ) => {
+  const handleSaveSettings = async (next: PublicSettings) => {
     if (!profile) return;
     const path = 'settings/public';
+    const docData: Record<string, unknown> = {
+      allowRegistration: next.allowRegistration,
+      maintenanceMode: next.maintenanceMode,
+      announcement: (next.announcement ?? '').slice(0, 400),
+      appName: (next.appName ?? '').trim().slice(0, 60),
+      tagline: (next.tagline ?? '').trim().slice(0, 80),
+      websiteUrl: (next.websiteUrl ?? '').trim().slice(0, 200),
+      logoUrl: (next.logoUrl ?? '').trim().slice(0, 1000),
+      heroImageUrl: (next.heroImageUrl ?? '').trim().slice(0, 1000),
+      pressureUnit: next.pressureUnit === 'psi' ? 'psi' : 'bar',
+      tempUnit: next.tempUnit === 'F' ? 'F' : 'C',
+      updatedBy: profile.uid,
+      updatedAt: serverTimestamp(),
+    };
     try {
-      await setDoc(doc(db, 'settings', 'public'), {
-        allowRegistration: next.allowRegistration,
-        maintenanceMode: next.maintenanceMode,
-        announcement: next.announcement.slice(0, 400),
-        updatedBy: profile.uid,
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'settings', 'public'), docData);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -848,20 +884,7 @@ export default function App() {
     }
   };
 
-  const handleAddCustomCode = async (payload: {
-    code: string;
-    brandId: string;
-    series?: string;
-    category: FaultCategory;
-    severity: SeverityLevel;
-    componentId: AcComponentId;
-    title: string;
-    summary: string;
-    causes: string[];
-    checkSteps: string[];
-    safetyNote: string;
-    commonPart: string;
-  }) => {
+  const handleAddCustomCode = async (payload: CustomCodePayload) => {
     if (!profile) return;
     const path = 'customErrorCodes';
     try {
@@ -869,7 +892,7 @@ export default function App() {
         code: payload.code.slice(0, 30),
         brandId: payload.brandId.slice(0, 40),
         category: payload.category,
-        severity: payload.severity,
+        severity: payload.severity ?? 'warning',
         componentId: payload.componentId,
         title: payload.title.slice(0, 160),
         summary: payload.summary.slice(0, 600),
@@ -887,6 +910,31 @@ export default function App() {
       await addDoc(collection(db, path), docData);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  };
+
+  const handleUpdateCustomCode = async (id: string, payload: CustomCodePayload) => {
+    if (!isAdmin) return;
+    const path = `customErrorCodes/${id}`;
+    try {
+      const docData: Record<string, unknown> = {
+        code: payload.code.slice(0, 30),
+        brandId: payload.brandId.slice(0, 40),
+        category: payload.category,
+        severity: payload.severity ?? 'warning',
+        componentId: payload.componentId,
+        title: payload.title.slice(0, 160),
+        summary: payload.summary.slice(0, 600),
+        causes: payload.causes.slice(0, 15).map((s) => s.slice(0, 400)),
+        checkSteps: payload.checkSteps.slice(0, 20).map((s) => s.slice(0, 400)),
+        safetyNote: payload.safetyNote.slice(0, 300),
+        commonPart: payload.commonPart.slice(0, 120),
+        series: payload.series && payload.series.trim() ? payload.series.trim().slice(0, 60) : '',
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(doc(db, 'customErrorCodes', id), docData);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
     }
   };
 
@@ -924,17 +972,39 @@ export default function App() {
     }
   };
 
-  const updateServiceLogStatus = async (id: string, status: ServiceLogEntry['status']) => {
+  const handleUpdateServiceLog = async (
+    id: string,
+    patch: Partial<
+      Pick<
+        ServiceLogEntry,
+        'date' | 'siteName' | 'brandId' | 'model' | 'code' | 'diagnosis' | 'actionTaken' | 'status' | 'technicianNote'
+      >
+    >
+  ) => {
     if (!isAdmin) return;
     const path = `serviceLogs/${id}`;
+    const docData: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (patch.date !== undefined) docData.date = patch.date.slice(0, 20);
+    if (patch.siteName !== undefined) docData.siteName = patch.siteName.slice(0, 150);
+    if (patch.brandId !== undefined) docData.brandId = patch.brandId.slice(0, 40);
+    if (patch.model !== undefined) docData.model = patch.model.slice(0, 100);
+    if (patch.code !== undefined) docData.code = patch.code.slice(0, 40);
+    if (patch.diagnosis !== undefined) docData.diagnosis = patch.diagnosis.slice(0, 300);
+    if (patch.actionTaken !== undefined) docData.actionTaken = patch.actionTaken.slice(0, 300);
+    if (patch.status !== undefined) docData.status = patch.status;
+    if (patch.technicianNote !== undefined) {
+      docData.technicianNote = patch.technicianNote.slice(0, 500);
+    }
     try {
-      await updateDoc(doc(db, 'serviceLogs', id), {
-        status,
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(doc(db, 'serviceLogs', id), docData);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
+  };
+
+  const updateServiceLogStatus = async (id: string, status: ServiceLogEntry['status']) => {
+    if (!isAdmin) return;
+    await handleUpdateServiceLog(id, { status });
   };
 
   const deleteServiceLog = async (id: string) => {
@@ -1004,7 +1074,6 @@ export default function App() {
         return false;
       }
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
-      if (severityFilter !== 'all' && item.severity !== severityFilter) return false;
       if (onlyBookmarks && !bookmarks.includes(item.id)) return false;
 
       if (!q) return true;
@@ -1032,7 +1101,6 @@ export default function App() {
     brandFilter,
     seriesFilter,
     categoryFilter,
-    severityFilter,
     onlyBookmarks,
     bookmarks,
     lang,
@@ -1051,16 +1119,29 @@ export default function App() {
     [adminUsers]
   );
 
+  const appName = getAppDisplayName(settings, lang);
+  const logoInitial = getLogoInitial(settings, lang);
+  const logoUrl = getSafeLogoUrl(settings);
+  const customBannerUrl = getSafeHeroImageUrl(settings, '');
+
   // Loading gate
   if (!authReady || profileLoading) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-[#f4f6f9] dark:bg-[#0b111a]">
         <div className="text-center">
-          <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-[#0b63ce] text-base font-bold text-white">
-            {isFr ? 'T' : 'ت'}
-          </span>
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={appName}
+              className="mx-auto h-10 w-10 rounded-lg border border-slate-200 bg-white object-cover dark:border-slate-700"
+            />
+          ) : (
+            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-[#0b63ce] text-base font-bold text-white">
+              {logoInitial}
+            </span>
+          )}
           <p className="mt-3 text-sm font-medium text-slate-600 dark:text-slate-400">
-            {isFr ? 'Vérification du compte...' : 'جاري التحقق من حالة الحساب...'}
+            {t('جاري التحقق من حالة الحساب...', 'Vérification du compte...', 'Checking account status...')}
           </p>
         </div>
       </div>
@@ -1073,10 +1154,10 @@ export default function App() {
       <div className="flex min-h-[100dvh] items-center justify-center bg-[#f4f6f9] p-4 dark:bg-[#0b111a]">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-[#0f1724]">
           <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#0b63ce] text-base font-bold text-white">
-            {isFr ? 'T' : 'ت'}
+            {logoInitial}
           </span>
           <h1 className="mt-4 text-base font-bold text-slate-900 dark:text-slate-100">
-            {isFr ? 'Problème de connexion au compte' : 'تعذر تحميل بيانات الحساب'}
+            {t('تعذر تحميل بيانات الحساب', 'Problème de connexion au compte', 'Unable to load account')}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             {profileLoadError}
@@ -1091,7 +1172,7 @@ export default function App() {
               disabled={profileLoading}
               className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-60"
             >
-              {isFr ? 'Réessayer' : 'إعادة المحاولة'}
+              {t('إعادة المحاولة', 'Réessayer', 'Retry')}
             </button>
             <button
               type="button"
@@ -1099,7 +1180,7 @@ export default function App() {
               disabled={authBusy}
               className="flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
-              {isFr ? 'Déconnexion' : 'خروج'}
+              {t('خروج', 'Déconnexion', 'Sign out')}
             </button>
           </div>
         </div>
@@ -1242,7 +1323,6 @@ export default function App() {
     setSeriesFilter('all');
     setSearchQuery('');
     setCategoryFilter('all');
-    setSeverityFilter('all');
     setOnlyBookmarks(false);
     setBrowseStep('codes');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1254,7 +1334,6 @@ export default function App() {
     setSeriesFilter('all');
     setSearchQuery('');
     setCategoryFilter('all');
-    setSeverityFilter('all');
     setOnlyBookmarks(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1263,7 +1342,6 @@ export default function App() {
     setSearchQuery('');
     setSeriesFilter('all');
     setCategoryFilter('all');
-    setSeverityFilter('all');
     setOnlyBookmarks(false);
     if (browseStep !== 'codes') {
       setBrandFilter('all');
@@ -1275,18 +1353,16 @@ export default function App() {
     brandFilter !== 'all' ||
     seriesFilter !== 'all' ||
     categoryFilter !== 'all' ||
-    severityFilter !== 'all' ||
     onlyBookmarks;
 
   const showCodesList =
     browseStep === 'codes' ||
     searchQuery.trim() !== '' ||
     categoryFilter !== 'all' ||
-    severityFilter !== 'all' ||
     onlyBookmarks;
 
   const activeBrand = brandFilter !== 'all' ? brandMap[brandFilter] : undefined;
-  const BackChevron = isFr ? ChevronLeft : ChevronRight;
+  const BackChevron = isAr ? ChevronRight : ChevronLeft;
 
   return (
     <div className="flex min-h-[100dvh] bg-[#f1f5f9] text-slate-900 dark:bg-[#090e17] dark:text-slate-100">
@@ -1301,6 +1377,7 @@ export default function App() {
         logCount={serviceLogs.length}
         pendingUsersCount={pendingUsersCount}
         profile={profile}
+        settings={settings}
         onOpenBookmarks={() => {
           setActiveView('codes');
           setBrandFilter('all');
@@ -1318,14 +1395,14 @@ export default function App() {
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
-              aria-label={isFr ? 'Ouvrir le menu' : 'فتح القائمة'}
+              aria-label={t('فتح القائمة', 'Ouvrir le menu', 'Open menu')}
             >
               <Menu className="h-5 w-5" />
             </button>
 
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden whitespace-nowrap text-slate-400 dark:text-slate-500 sm:inline">
-                {isFr ? 'Tashkhees' : 'تشخيص'}
+                {appName}
               </span>
               <span className="hidden text-slate-300 dark:text-slate-700 sm:inline">/</span>
               <span className="truncate whitespace-nowrap font-bold text-slate-900 dark:text-slate-100">
@@ -1342,11 +1419,11 @@ export default function App() {
               type="button"
               onClick={() => setQuickSearchOpen(true)}
               className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:px-3"
-              aria-label={isFr ? 'Recherche rapide' : 'بحث سريع'}
+              aria-label={t('بحث سريع', 'Recherche rapide', 'Quick search')}
             >
               <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">
-                {isFr ? 'Recherche rapide...' : 'بحث سريع...'}
+                {t('بحث سريع...', 'Recherche rapide...', 'Quick search...')}
               </span>
               <span className="code-ltr hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-400 dark:border-slate-700 dark:bg-slate-800 md:inline">
                 Ctrl K
@@ -1358,22 +1435,14 @@ export default function App() {
               onClick={() => setIsDark((d) => !d)}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               aria-label={
-                isFr
-                  ? isDark
-                    ? 'Passer au thème clair'
-                    : 'Passer au thème sombre'
-                  : isDark
-                  ? 'التبديل للوضع الفاتح'
-                  : 'التبديل للوضع الداكن'
+                isDark
+                  ? t('التبديل للوضع الفاتح', 'Passer au thème clair', 'Switch to light theme')
+                  : t('التبديل للوضع الداكن', 'Passer au thème sombre', 'Switch to dark theme')
               }
               title={
-                isFr
-                  ? isDark
-                    ? 'Thème clair'
-                    : 'Thème sombre'
-                  : isDark
-                  ? 'الوضع الفاتح'
-                  : 'الوضع الداكن'
+                isDark
+                  ? t('الوضع الفاتح', 'Thème clair', 'Light theme')
+                  : t('الوضع الداكن', 'Thème sombre', 'Dark theme')
               }
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -1389,12 +1458,14 @@ export default function App() {
             className="no-print flex w-full items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-start text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100/70 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 sm:px-6"
           >
             <span>
-              {isFr
-                ? `${pendingUsersCount} nouvelle(s) demande(s) d’inscription en attente de validation`
-                : `لديك ${pendingUsersCount} طلب تسجيل جديد بانتظار التفعيل والمراجعة`}
+              {t(
+                `لديك ${pendingUsersCount} طلب تسجيل جديد بانتظار التفعيل والمراجعة`,
+                `${pendingUsersCount} nouvelle(s) demande(s) d’inscription en attente de validation`,
+                `${pendingUsersCount} new registration request(s) awaiting approval`
+              )}
             </span>
             <span className="shrink-0 underline">
-              {isFr ? 'Voir' : 'مراجعة الآن'}
+              {t('مراجعة الآن', 'Voir', 'Review')}
             </span>
           </button>
         )}
@@ -1402,7 +1473,7 @@ export default function App() {
         {/* Announcement banner inside app */}
         {settings.announcement && activeView !== 'admin' && (
           <div className="no-print border-b border-blue-200 bg-blue-50/70 px-4 py-2 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200 sm:px-6">
-            <strong className="font-semibold">{isFr ? 'Note : ' : 'تنويه: '}</strong>
+            <strong className="font-semibold">{t('تنويه: ', 'Note : ', 'Note: ')}</strong>
             {settings.announcement}
           </div>
         )}
@@ -1417,39 +1488,43 @@ export default function App() {
                     <div className="flex items-end justify-between gap-2">
                       <div>
                         <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-                          {isFr ? 'Guide des codes erreur AC' : 'دليل أكواد أعطال التكييف'}
+                          {t('دليل أكواد أعطال التكييف', 'Guide des codes erreur AC', 'AC Error Codes Guide')}
                         </h1>
                         <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:mt-1 sm:text-sm">
-                          {isFr
-                            ? 'Appuyez sur une marque pour ouvrir directement sa liste de codes.'
-                            : 'اضغط على أي ماركة للدخول مباشرةً إلى قائمة أعطالها.'}
+                          {t(
+                            'اضغط على أي ماركة للدخول مباشرةً إلى قائمة أعطالها.',
+                            'Appuyez sur une marque pour ouvrir directement sa liste de codes.',
+                            'Tap any brand to open its error codes list directly.'
+                          )}
                         </p>
                       </div>
                       <div className="shrink-0 text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
-                        {isFr ? `${allErrorCodes.length} codes` : `${allErrorCodes.length} كود`}
+                        {t(
+                          `${allErrorCodes.length} كود`,
+                          `${allErrorCodes.length} codes`,
+                          `${allErrorCodes.length} codes`
+                        )}
                       </div>
                     </div>
 
-                    {/* Prominent Search + Quick Shortcuts */}
+                    {/* Prominent Search + Quick Bookmark Shortcut */}
                     <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0f1724] sm:p-4">
                       <div className="relative">
                         <Search
                           className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
-                            isFr ? 'left-3.5' : 'right-3.5'
+                            isAr ? 'right-3.5' : 'left-3.5'
                           }`}
                         />
                         <input
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder={
-                            isFr
-                              ? 'Rechercher un code (E1, CH05, U4) ou une panne...'
-                              : 'ابحث مباشرة بالكود (E1, CH05, U4) أو وصف العطل...'
-                          }
-                          className={`h-11 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 ${
-                            isFr ? 'pl-10 pr-10' : 'pr-10 pl-10'
-                          }`}
+                          placeholder={t(
+                            'ابحث مباشرة بالكود (E1, CH05, U4) أو وصف العطل...',
+                            'Rechercher un code (E1, CH05, U4) ou une panne...',
+                            'Search by code (E1, CH05, U4) or fault description...'
+                          )}
+                          className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
                         />
                       </div>
 
@@ -1463,29 +1538,11 @@ export default function App() {
                           className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-all hover:bg-white active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                         >
                           <Bookmark className="h-3.5 w-3.5" />
-                          {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSeverityFilter('critical');
-                            setBrowseStep('codes');
-                          }}
-                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-red-700 transition-all hover:bg-red-50 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-red-400"
-                        >
-                          {getSeverityLabel('critical', lang)}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSeverityFilter('warning');
-                            setBrowseStep('codes');
-                          }}
-                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-amber-700 transition-all hover:bg-amber-50 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-amber-400"
-                        >
-                          {getSeverityLabel('warning', lang)}
+                          {t(
+                            `المحفوظة (${bookmarks.length})`,
+                            `Favoris (${bookmarks.length})`,
+                            `Saved (${bookmarks.length})`
+                          )}
                         </button>
                       </div>
                     </div>
@@ -1509,7 +1566,7 @@ export default function App() {
                           className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] hover:text-[#0b63ce] active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
                         >
                           <BackChevron className="h-4 w-4" />
-                          <span>{isFr ? 'Marques' : 'الماركات'}</span>
+                          <span>{t('الماركات', 'Marques', 'Brands')}</span>
                         </button>
 
                         {activeBrand ? (
@@ -1522,9 +1579,11 @@ export default function App() {
                                 {getBrandDisplayName(activeBrand, lang, activeBrand.id)}
                               </h1>
                               <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                                {isFr
-                                  ? `${filteredCodes.length} code${filteredCodes.length > 1 ? 's' : ''}`
-                                  : `${filteredCodes.length} كود`}
+                                {t(
+                                  `${filteredCodes.length} كود`,
+                                  `${filteredCodes.length} code${filteredCodes.length > 1 ? 's' : ''}`,
+                                  `${filteredCodes.length} code${filteredCodes.length !== 1 ? 's' : ''}`
+                                )}
                                 {activeBrand.codeFormatHint ? ` · ${activeBrand.codeFormatHint}` : ''}
                               </p>
                             </div>
@@ -1533,17 +1592,15 @@ export default function App() {
                           <div className="min-w-0 flex-1">
                             <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
                               {onlyBookmarks
-                                ? isFr
-                                  ? 'Codes favoris'
-                                  : 'الأكواد المحفوظة'
-                                : isFr
-                                ? 'Toutes les marques'
-                                : 'جميع الماركات'}
+                                ? t('الأكواد المحفوظة', 'Codes favoris', 'Saved codes')
+                                : t('جميع الماركات', 'Toutes les marques', 'All brands')}
                             </h1>
                             <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                              {isFr
-                                ? `${filteredCodes.length} / ${allErrorCodes.length} codes`
-                                : `${filteredCodes.length} من ${allErrorCodes.length} كود`}
+                              {t(
+                                `${filteredCodes.length} من ${allErrorCodes.length} كود`,
+                                `${filteredCodes.length} / ${allErrorCodes.length} codes`,
+                                `${filteredCodes.length} / ${allErrorCodes.length} codes`
+                              )}
                             </p>
                           </div>
                         )}
@@ -1555,7 +1612,7 @@ export default function App() {
                           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                             <Layers className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
                             <span>
-                              {isFr ? 'Filtrer par série' : 'اختر السلسلة'}
+                              {t('اختر السلسلة', 'Filtrer par série', 'Filter by series')}
                             </span>
                           </div>
                           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -1568,9 +1625,11 @@ export default function App() {
                                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
                               }`}
                             >
-                              {isFr
-                                ? `Toutes (${codeCountByBrand[activeBrand.id] ?? 0})`
-                                : `الكل (${codeCountByBrand[activeBrand.id] ?? 0})`}
+                              {t(
+                                `الكل (${codeCountByBrand[activeBrand.id] ?? 0})`,
+                                `Toutes (${codeCountByBrand[activeBrand.id] ?? 0})`,
+                                `All (${codeCountByBrand[activeBrand.id] ?? 0})`
+                              )}
                             </button>
                             {availableSeries.map((s) => {
                               const isSeriesActive = seriesFilter === s;
@@ -1595,12 +1654,12 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* Compact Search + Filters inside the entered list */}
+                    {/* Compact Search + Simplified Filters */}
                     <div className="card-elevated space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-[#0f1724] sm:p-3.5">
                       <div className="relative">
                         <Search
                           className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
-                            isFr ? 'left-3.5' : 'right-3.5'
+                            isAr ? 'right-3.5' : 'left-3.5'
                           }`}
                         />
                         <input
@@ -1609,24 +1668,26 @@ export default function App() {
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder={
                             activeBrand
-                              ? isFr
-                                ? `Rechercher dans ${getBrandDisplayName(activeBrand, lang)}...`
-                                : `ابحث داخل ${getBrandDisplayName(activeBrand, lang)}...`
-                              : isFr
-                              ? 'Rechercher un code (E1, CH05, U4) ou une panne...'
-                              : 'ابحث بالكود (E1, CH05, U4) أو وصف العطل...'
+                              ? t(
+                                  `ابحث داخل ${getBrandDisplayName(activeBrand, lang)}...`,
+                                  `Rechercher dans ${getBrandDisplayName(activeBrand, lang)}...`,
+                                  `Search in ${getBrandDisplayName(activeBrand, lang)}...`
+                                )
+                              : t(
+                                  'ابحث بالكود (E1, CH05, U4) أو وصف العطل...',
+                                  'Rechercher un code (E1, CH05, U4) ou une panne...',
+                                  'Search by code (E1, CH05, U4) or fault description...'
+                                )
                           }
-                          className={`h-10 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 ${
-                            isFr ? 'pl-10 pr-10' : 'pr-10 pl-10'
-                          }`}
+                          className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
                         />
                         {searchQuery && (
                           <button
                             type="button"
                             onClick={() => setSearchQuery('')}
-                            aria-label={isFr ? 'Effacer la recherche' : 'مسح البحث'}
+                            aria-label={t('مسح البحث', 'Effacer la recherche', 'Clear search')}
                             className={`absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
-                              isFr ? 'right-2' : 'left-2'
+                              isAr ? 'left-2' : 'right-2'
                             }`}
                           >
                             <X className="h-4 w-4" />
@@ -1638,40 +1699,16 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            setSeverityFilter('all');
+                            setCategoryFilter('all');
                             setOnlyBookmarks(false);
                           }}
                           className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                            severityFilter === 'all' && !onlyBookmarks
+                            categoryFilter === 'all' && !onlyBookmarks
                               ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
                               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
                           }`}
                         >
-                          {isFr ? 'Tous' : 'الكل'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setSeverityFilter((v) => (v === 'critical' ? 'all' : 'critical'))}
-                          className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                            severityFilter === 'critical'
-                              ? 'border-red-600 bg-red-600 text-white'
-                              : 'border-slate-200 bg-slate-50 text-red-700 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-900 dark:text-red-400'
-                          }`}
-                        >
-                          {getSeverityLabel('critical', lang)}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setSeverityFilter((v) => (v === 'warning' ? 'all' : 'warning'))}
-                          className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.98] ${
-                            severityFilter === 'warning'
-                              ? 'border-amber-600 bg-amber-600 text-white'
-                              : 'border-slate-200 bg-slate-50 text-amber-700 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-900 dark:text-amber-400'
-                          }`}
-                        >
-                          {getSeverityLabel('warning', lang)}
+                          {t('الكل', 'Tous', 'All')}
                         </button>
 
                         <button
@@ -1687,13 +1724,33 @@ export default function App() {
                             className="h-3.5 w-3.5"
                             fill={onlyBookmarks ? 'currentColor' : 'none'}
                           />
-                          {isFr ? `Favoris (${bookmarks.length})` : `المحفوظة (${bookmarks.length})`}
+                          {t(
+                            `المحفوظة (${bookmarks.length})`,
+                            `Favoris (${bookmarks.length})`,
+                            `Saved (${bookmarks.length})`
+                          )}
                         </button>
+
+                        {CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() =>
+                              setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)
+                            }
+                            className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
+                              categoryFilter === cat.id
+                                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                                : 'border-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {getCategoryLabel(cat, lang)}
+                          </button>
+                        ))}
 
                         {(searchQuery.trim() !== '' ||
                           seriesFilter !== 'all' ||
                           categoryFilter !== 'all' ||
-                          severityFilter !== 'all' ||
                           onlyBookmarks) && (
                           <button
                             type="button"
@@ -1701,37 +1758,9 @@ export default function App() {
                             className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                           >
                             <X className="h-3.5 w-3.5" />
-                            {isFr ? 'Réinit.' : 'مسح'}
+                            {t('مسح', 'Réinit.', 'Clear')}
                           </button>
                         )}
-                      </div>
-
-                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 dark:border-slate-800/80">
-                        <button
-                          type="button"
-                          onClick={() => setCategoryFilter('all')}
-                          className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                            categoryFilter === 'all'
-                              ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          {isFr ? 'Toutes catégories' : 'كل التصنيفات'}
-                        </button>
-                        {CATEGORIES.map((cat) => (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)}
-                            className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                              categoryFilter === cat.id
-                                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            {getCategoryLabel(cat, lang)}
-                          </button>
-                        ))}
                       </div>
                     </div>
 
@@ -1740,17 +1769,23 @@ export default function App() {
                       <div className="card-elevated rounded-2xl border border-slate-200/90 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-[#0f1724]">
                         <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
                           {onlyBookmarks
-                            ? isFr
-                              ? 'Aucun code enregistré en favori.'
-                              : 'لم تقم بحفظ أي كود عطل بعد.'
-                            : isFr
-                            ? 'Aucun code ne correspond à votre recherche.'
-                            : 'لا توجد أكواد مطابقة لخيارات البحث الحالية.'}
+                            ? t(
+                                'لم تقم بحفظ أي كود عطل بعد.',
+                                'Aucun code enregistré en favori.',
+                                'No saved error codes yet.'
+                              )
+                            : t(
+                                'لا توجد أكواد مطابقة لخيارات البحث الحالية.',
+                                'Aucun code ne correspond à votre recherche.',
+                                'No error codes match your search.'
+                              )}
                         </p>
                         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          {isFr
-                            ? 'Effacez les filtres ou revenez à la liste des marques.'
-                            : 'جرّب مسح الفلاتر أو العودة لاختيار ماركة أخرى.'}
+                          {t(
+                            'جرّب مسح الفلاتر أو العودة لاختيار ماركة أخرى.',
+                            'Effacez les filtres ou revenez à la liste des marques.',
+                            'Clear filters or go back to select another brand.'
+                          )}
                         </p>
                         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                           {hasActiveFilters && (
@@ -1759,7 +1794,7 @@ export default function App() {
                               onClick={handleResetFilters}
                               className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                             >
-                              {isFr ? 'Effacer les filtres' : 'مسح الفلاتر'}
+                              {t('مسح الفلاتر', 'Effacer les filtres', 'Clear filters')}
                             </button>
                           )}
                           <button
@@ -1767,28 +1802,21 @@ export default function App() {
                             onClick={handleBackToBrands}
                             className="inline-flex min-h-[40px] items-center rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
                           >
-                            {isFr ? 'Retour aux marques' : 'العودة للماركات'}
+                            {t('العودة للماركات', 'Retour aux marques', 'Back to brands')}
                           </button>
                         </div>
                       </div>
                     ) : (
                   <>
-                    {/* Mobile Card List (elevated individual cards with generous touch targets) */}
+                    {/* Mobile Card List (simplified, uniform clean blue code tile) */}
                     <div className="space-y-2.5 md:hidden">
                       {filteredCodes.map((raw) => {
                         const item = getLocalizedErrorCode(raw, lang);
                         const brand = brandMap[raw.brandId];
                         const category = CATEGORY_MAP[raw.category];
-                        const severity = SEVERITY_META[raw.severity];
                         const isSelected = activeDesktopCode?.id === raw.id;
                         const isSaved = bookmarks.includes(raw.id);
-                        const codeTileStyle =
-                          raw.severity === 'critical'
-                            ? 'border-red-200/90 bg-red-50/90 text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300'
-                            : raw.severity === 'warning'
-                            ? 'border-amber-200/90 bg-amber-50/90 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/45 dark:text-amber-300'
-                            : 'border-blue-200/90 bg-blue-50/90 text-[#0b63ce] dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-300';
-                        const ChevronIcon = isFr ? ChevronRight : ChevronLeft;
+                        const ChevronIcon = isAr ? ChevronLeft : ChevronRight;
                         return (
                           <div
                             key={raw.id}
@@ -1807,9 +1835,7 @@ export default function App() {
                                 : 'border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724]'
                             }`}
                           >
-                            <div
-                              className={`flex min-h-[54px] min-w-[64px] shrink-0 items-center justify-center rounded-xl border px-2.5 ${codeTileStyle}`}
-                            >
+                            <div className="flex min-h-[54px] min-w-[64px] shrink-0 items-center justify-center rounded-xl border border-blue-200/90 bg-blue-50/90 px-2.5 text-[#0b63ce] dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-300">
                               <span className="code-ltr text-base font-extrabold leading-none tracking-tight">
                                 {raw.code}
                               </span>
@@ -1834,16 +1860,13 @@ export default function App() {
                                 )}
                                 <span aria-hidden="true">·</span>
                                 <span>{getCategoryLabel(category, lang, raw.category)}</span>
-                              </div>
-
-                              <div className="mt-1 flex items-center gap-1.5 text-[11px]">
-                                <span className={`font-semibold ${severity.textClass}`}>
-                                  {getSeverityLabel(raw.severity, lang)}
-                                </span>
                                 {raw.isCustom && (
-                                  <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                    · {isFr ? 'Personnalisé' : 'مخصص'}
-                                  </span>
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                      {t('مخصص', 'Personnalisé', 'Custom')}
+                                    </span>
+                                  </>
                                 )}
                               </div>
                             </div>
@@ -1857,12 +1880,8 @@ export default function App() {
                                 }}
                                 aria-label={
                                   isSaved
-                                    ? isFr
-                                      ? 'Retirer des favoris'
-                                      : 'إزالة من المحفوظات'
-                                    : isFr
-                                    ? 'Ajouter aux favoris'
-                                    : 'حفظ الكود'
+                                    ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
+                                    : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
                                 }
                                 className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
                                   isSaved
@@ -1882,20 +1901,17 @@ export default function App() {
                       })}
                     </div>
 
-                    {/* Desktop Table */}
+                    {/* Desktop Table (simplified, no severity column) */}
                     <div className="card-elevated hidden flex-1 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724] md:block">
                         <table className="w-full text-start text-sm">
                           <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                             <tr>
-                              <th className="px-4 py-3 font-semibold">{isFr ? 'Code' : 'الكود'}</th>
+                              <th className="px-4 py-3 font-semibold">{t('الكود', 'Code', 'Code')}</th>
                               <th className="px-4 py-3 font-semibold">
-                                {isFr ? 'Panne & marque' : 'العطل والماركة'}
-                              </th>
-                              <th className="hidden px-4 py-3 font-semibold sm:table-cell">
-                                {isFr ? 'Gravité' : 'الخطورة'}
+                                {t('العطل والماركة', 'Panne & marque', 'Fault & brand')}
                               </th>
                               <th className="px-4 py-3 text-end font-semibold">
-                                {isFr ? 'Favori' : 'حفظ'}
+                                {t('حفظ', 'Favori', 'Save')}
                               </th>
                             </tr>
                           </thead>
@@ -1904,7 +1920,6 @@ export default function App() {
                               const item = getLocalizedErrorCode(raw, lang);
                               const brand = brandMap[raw.brandId];
                               const category = CATEGORY_MAP[raw.category];
-                              const severity = SEVERITY_META[raw.severity];
                               const isSelected = activeDesktopCode?.id === raw.id;
                               const isSaved = bookmarks.includes(raw.id);
                               return (
@@ -1948,16 +1963,11 @@ export default function App() {
                                         <>
                                           <span aria-hidden="true">·</span>
                                           <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                            {isFr ? 'Code personnalisé' : 'كود مخصص'}
+                                            {t('كود مخصص', 'Code personnalisé', 'Custom code')}
                                           </span>
                                         </>
                                       )}
                                     </div>
-                                  </td>
-                                  <td className="hidden whitespace-nowrap px-4 py-3 align-top text-xs font-semibold sm:table-cell">
-                                    <span className={severity.textClass}>
-                                      {getSeverityLabel(raw.severity, lang)}
-                                    </span>
                                   </td>
                                   <td className="px-4 py-3 text-end align-top">
                                     <button
@@ -1968,12 +1978,8 @@ export default function App() {
                                       }}
                                       aria-label={
                                         isSaved
-                                          ? isFr
-                                            ? 'Retirer des favoris'
-                                            : 'إزالة من المحفوظات'
-                                          : isFr
-                                          ? 'Ajouter aux favoris'
-                                          : 'حفظ الكود'
+                                          ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
+                                          : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
                                       }
                                       className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
                                         isSaved
@@ -2025,6 +2031,7 @@ export default function App() {
                 errorCodes={allErrorCodes}
                 brandMap={brandMap}
                 onSelectCode={handleSelectCodeFromOtherView}
+                imageUrl={customBannerUrl || undefined}
               />
             </div>
           )}
@@ -2041,7 +2048,11 @@ export default function App() {
 
           {activeView === 'tools' && (
             <div className="mx-auto max-w-6xl p-4 sm:p-6">
-              <TechTools />
+              <TechTools
+                defaultPressureUnit={settings.pressureUnit ?? 'bar'}
+                defaultTempUnit={settings.tempUnit ?? 'C'}
+                imageUrl={customBannerUrl || undefined}
+              />
             </div>
           )}
 
@@ -2052,6 +2063,7 @@ export default function App() {
                 brands={allBrands}
                 brandMap={brandMap}
                 onAdd={addServiceLog}
+                onUpdate={isAdmin ? handleUpdateServiceLog : undefined}
                 onUpdateStatus={updateServiceLogStatus}
                 onDelete={deleteServiceLog}
                 draftPrefill={logPrefill}
@@ -2082,7 +2094,9 @@ export default function App() {
                 onSaveBrand={handleSaveBrand}
                 onDeleteCustomBrand={handleDeleteCustomBrand}
                 onAddCustomCode={handleAddCustomCode}
+                onUpdateCustomCode={handleUpdateCustomCode}
                 onDeleteCustomCode={handleDeleteCustomCode}
+                onUpdateLog={handleUpdateServiceLog}
                 onDeleteLog={deleteServiceLog}
               />
             </div>
@@ -2137,18 +2151,18 @@ export default function App() {
 
       {/* Android / Mobile Bottom Navigation Bar */}
       <nav
-        aria-label={isFr ? 'Navigation mobile' : 'التنقل السريع على الهاتف'}
+        aria-label={t('التنقل السريع على الهاتف', 'Navigation mobile', 'Mobile navigation')}
         className="no-print pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md dark:border-slate-800 dark:bg-[#0f1724]/95 dark:shadow-[0_-4px_20px_rgba(0,0,0,0.35)] lg:hidden"
       >
         <div className="grid h-16 grid-cols-5 px-1">
           {[
-            { id: 'codes' as AppView, label: isFr ? 'Codes' : 'الأكواد', icon: Search },
-            { id: 'diagram' as AppView, label: isFr ? 'Schéma' : 'المخطط', icon: Layers },
-            { id: 'wizard' as AppView, label: isFr ? 'Diag.' : 'التشخيص', icon: Stethoscope },
-            { id: 'tools' as AppView, label: isFr ? 'Outils' : 'الأدوات', icon: SlidersHorizontal },
+            { id: 'codes' as AppView, label: t('الأكواد', 'Codes', 'Codes'), icon: Search },
+            { id: 'diagram' as AppView, label: t('المخطط', 'Schéma', 'Diagram'), icon: Layers },
+            { id: 'wizard' as AppView, label: t('التشخيص', 'Diag.', 'Diag.'), icon: Stethoscope },
+            { id: 'tools' as AppView, label: t('الأدوات', 'Outils', 'Tools'), icon: SlidersHorizontal },
             isAdmin
-              ? { id: 'admin' as AppView, label: isFr ? 'Admin' : 'الإدارة', icon: Shield }
-              : { id: 'log' as AppView, label: isFr ? 'Journal' : 'السجل', icon: ClipboardList },
+              ? { id: 'admin' as AppView, label: t('الإدارة', 'Admin', 'Admin'), icon: Shield }
+              : { id: 'log' as AppView, label: t('السجل', 'Journal', 'Log'), icon: ClipboardList },
           ].map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;

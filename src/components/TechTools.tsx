@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   REFRIGERANTS,
   NTC_PRESETS,
@@ -7,25 +7,45 @@ import {
   psiToBar,
 } from '../data/technicianRef';
 import { useLanguage } from '../contexts/LanguageContext';
-import { NTC_PRESETS_FR, REFRIGERANT_FR } from '../data/translations';
+import { NTC_PRESETS_EN, NTC_PRESETS_FR, REFRIGERANT_EN, REFRIGERANT_FR } from '../data/translations';
 import { SafeImage } from './SafeImage';
+import { formatTemp } from '../utils/branding';
 
-const TOOLS_IMAGE = '/src/assets/images/hvac_diagnostic_tools_1798479193258.jpg';
+const DEFAULT_TOOLS_IMAGE = '/src/assets/images/hvac_diagnostic_tools_1798479193258.jpg';
 
 type ToolTab = 'ntc' | 'refrigerant' | 'btu';
 
-export function TechTools() {
-  const { isFr } = useLanguage();
-  const [activeTab, setActiveTab] = useState<ToolTab>('ntc');
+interface TechToolsProps {
+  defaultPressureUnit?: 'bar' | 'psi';
+  defaultTempUnit?: 'C' | 'F';
+  imageUrl?: string;
+}
+
+export function TechTools({
+  defaultPressureUnit = 'bar',
+  defaultTempUnit = 'C',
+  imageUrl,
+}: TechToolsProps) {
+  const { lang, dir, t } = useLanguage();
+  const [activeTab, setActiveTab] = useState<ToolTab>('refrigerant');
 
   // NTC State
   const [presetIdx, setPresetIdx] = useState(1);
   const [tempC, setTempC] = useState(25);
   const [measuredKOhm, setMeasuredKOhm] = useState('10');
 
-  // Refrigerant State
+  // Refrigerant State (defaults to bar or admin-configured default unit)
   const [refId, setRefId] = useState<'r410a' | 'r32' | 'r22' | 'r134a'>('r410a');
-  const [unitPressure, setUnitPressure] = useState<'psi' | 'bar'>('psi');
+  const [unitPressure, setUnitPressure] = useState<'bar' | 'psi'>(defaultPressureUnit);
+  const [unitTemp, setUnitTemp] = useState<'C' | 'F'>(defaultTempUnit);
+
+  useEffect(() => {
+    setUnitPressure(defaultPressureUnit);
+  }, [defaultPressureUnit]);
+
+  useEffect(() => {
+    setUnitTemp(defaultTempUnit);
+  }, [defaultTempUnit]);
 
   // BTU State
   const [areaM2, setAreaM2] = useState(20);
@@ -55,7 +75,17 @@ export function TechTools() {
   const ntcTableTemps = [0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60];
 
   const activeRef = REFRIGERANTS.find((r) => r.id === refId)!;
-  const activeRefFr = REFRIGERANT_FR[activeRef.id];
+  const activeRefLoc =
+    lang === 'fr'
+      ? REFRIGERANT_FR[activeRef.id]
+      : lang === 'en'
+      ? REFRIGERANT_EN[activeRef.id]
+      : {
+          safetyClass: activeRef.safetyClass,
+          safetyNote: activeRef.safetyNote,
+          glide: activeRef.glide,
+          oilType: activeRef.oilType,
+        };
 
   const btuResult = useMemo(() => {
     const safeArea = Math.max(4, Number(areaM2) || 4);
@@ -66,46 +96,50 @@ export function TechTools() {
     const totalBtu = Math.round(safeArea * sunMultiplier * heightFactor * floorBonus + peopleBtu);
     const tons = totalBtu / 12000;
 
-    let recommendedHp = isFr ? '1,5 CV (12 000 BTU)' : '1.5 حصان';
+    let recommendedHp = t('1.5 حصان', '1,5 CV (12 000 BTU)', '12,000 BTU (1.0 Ton)');
     let standardBtu = 12000;
     if (totalBtu <= 12500) {
-      recommendedHp = isFr ? '1,5 CV (12 000 BTU)' : '1.5 حصان';
+      recommendedHp = t('1.5 حصان', '1,5 CV (12 000 BTU)', '12,000 BTU (1.0 Ton)');
       standardBtu = 12000;
     } else if (totalBtu <= 18500) {
-      recommendedHp = isFr ? '2,25 CV (18 000 BTU)' : '2.25 حصان';
+      recommendedHp = t('2.25 حصان', '2,25 CV (18 000 BTU)', '18,000 BTU (1.5 Ton)');
       standardBtu = 18000;
     } else if (totalBtu <= 25000) {
-      recommendedHp = isFr ? '3 CV (24 000 BTU)' : '3 حصان';
+      recommendedHp = t('3 حصان', '3 CV (24 000 BTU)', '24,000 BTU (2.0 Ton)');
       standardBtu = 24000;
     } else if (totalBtu <= 31000) {
-      recommendedHp = isFr ? '4 CV (30 000 BTU)' : '4 حصان';
+      recommendedHp = t('4 حصان', '4 CV (30 000 BTU)', '30,000 BTU (2.5 Ton)');
       standardBtu = 30000;
     } else {
-      recommendedHp = isFr ? '5 CV et plus' : '5 حصان أو أكثر';
+      recommendedHp = t('5 حصان أو أكثر', '5 CV et plus', '36,000+ BTU (3+ Ton)');
       standardBtu = Math.ceil(totalBtu / 6000) * 6000;
     }
 
     return { totalBtu, tons, recommendedHp, standardBtu };
-  }, [areaM2, ceilingM, sunExposure, topFloor, occupants, isFr]);
+  }, [areaM2, ceilingM, sunExposure, topFloor, occupants, lang]);
+
+  const toolsSrc = imageUrl || DEFAULT_TOOLS_IMAGE;
 
   return (
     <div className="space-y-6">
       <div className="grid items-stretch overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724] md:grid-cols-12">
         <div className="flex flex-col justify-center p-4 sm:p-6 md:col-span-7">
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
-            {isFr ? 'Outils de mesure et calculs terrain' : 'أدوات القياس والحسابات الميدانية'}
+            {t('أدوات القياس والحسابات الميدانية', 'Outils de mesure et calculs terrain', 'Field Measurement & Calculators')}
           </h1>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            {isFr
-              ? 'Calculateurs rapides pour contrôler les sondes NTC, comparer les pressions de réfrigérant (P-T) et dimensionner une pièce.'
-              : 'جداول وحاسبات هندسية سريعة لاختبار مقاومة حساسات NTC ومقارنة ضغوط الفريون وحساب القدرة التبريدية المطلوبة للغرفة.'}
+            {t(
+              'جداول وحاسبات سريعة لاختبار حساسات NTC ومقارنة ضغوط الفريون وحساب القدرة التبريدية.',
+              'Calculateurs rapides pour contrôler les sondes NTC, comparer les pressions (P-T) et dimensionner une pièce.',
+              'Quick calculators to verify NTC sensors, compare refrigerant P-T pressures and size room capacity.'
+            )}
           </p>
 
           <div className="mt-4 grid w-full grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/80 sm:mt-5 sm:inline-flex sm:w-auto sm:self-start sm:rounded-lg">
             {[
-              { id: 'ntc' as ToolTab, label: isFr ? 'Sondes NTC' : 'حساس NTC', full: isFr ? 'Calculateur NTC' : 'حاسبة الحساسات NTC' },
-              { id: 'refrigerant' as ToolTab, label: isFr ? 'Fluides' : 'الفريون', full: isFr ? 'Pressions fluides' : 'ضغوط الفريون' },
-              { id: 'btu' as ToolTab, label: isFr ? 'BTU' : 'قدرة BTU', full: isFr ? 'Calcul puissance BTU' : 'حساب القدرة BTU' },
+              { id: 'refrigerant' as ToolTab, label: t('الفريون', 'Fluides', 'Gas'), full: t('ضغوط الفريون', 'Pressions fluides', 'Refrigerant P-T') },
+              { id: 'ntc' as ToolTab, label: t('حساس NTC', 'Sondes NTC', 'NTC'), full: t('حاسبة الحساسات NTC', 'Calculateur NTC', 'NTC Calculator') },
+              { id: 'btu' as ToolTab, label: t('قدرة BTU', 'BTU', 'BTU'), full: t('حساب القدرة BTU', 'Calcul puissance BTU', 'BTU Sizing') },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -126,10 +160,10 @@ export function TechTools() {
 
         <div className="hidden bg-slate-100 dark:bg-slate-900 md:col-span-5 md:block">
           <SafeImage
-            src={TOOLS_IMAGE}
-            alt={isFr ? 'Outils de diagnostic CVC' : 'أدوات فحص التكييف: مانيفولد رقمي وملتيميتر وقاطعة نحاس'}
+            src={toolsSrc}
+            alt={t('أدوات فحص التكييف', 'Outils de diagnostic AC', 'AC diagnostic tools')}
             className="h-full w-full object-cover"
-            fallbackTitle={isFr ? 'Outils de mesure' : 'أدوات القياس'}
+            fallbackTitle={t('أدوات القياس', 'Outils de mesure', 'Measurement tools')}
           />
         </div>
       </div>
@@ -140,14 +174,18 @@ export function TechTools() {
           <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724] sm:p-6 lg:col-span-7">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                {isFr
-                  ? 'Vérification de dérive d’une sonde NTC'
-                  : 'فحص انحراف حساس الحرارة (NTC Thermistor)'}
+                {t(
+                  'فحص انحراف حساس الحرارة (NTC)',
+                  'Vérification de dérive d’une sonde NTC',
+                  'NTC Thermistor Drift Check'
+                )}
               </h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {isFr
-                  ? 'Sélectionnez la valeur nominale à 25 °C puis saisissez la température ou votre mesure au multimètre.'
-                  : 'حدد قيمة الحساس القياسية عند 25°م وأدخل درجة الحرارة الحالية أو قراءة الملتيميتر للتحقق من صلاحيته.'}
+                {t(
+                  'حدد قيمة الحساس القياسية عند 25°م وأدخل درجة الحرارة أو قراءة الملتيميتر.',
+                  'Sélectionnez la valeur nominale à 25 °C puis saisissez la température ou votre mesure au multimètre.',
+                  'Select the nominal 25 °C rating and enter ambient temperature or your multimeter reading.'
+                )}
               </p>
             </div>
 
@@ -156,7 +194,7 @@ export function TechTools() {
                 htmlFor="ntc-preset"
                 className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
               >
-                {isFr ? 'Type de sonde' : 'نوع الحساس القياسي'}
+                {t('نوع الحساس القياسي', 'Type de sonde', 'Sensor rating')}
               </label>
               <select
                 id="ntc-preset"
@@ -166,7 +204,11 @@ export function TechTools() {
               >
                 {NTC_PRESETS.map((p, idx) => (
                   <option key={p.r25} value={idx}>
-                    {isFr ? NTC_PRESETS_FR[p.r25] ?? p.label : p.label}
+                    {lang === 'fr'
+                      ? NTC_PRESETS_FR[p.r25] ?? p.label
+                      : lang === 'en'
+                      ? NTC_PRESETS_EN[p.r25] ?? p.label
+                      : p.label}
                   </option>
                 ))}
               </select>
@@ -178,9 +220,9 @@ export function TechTools() {
                   htmlFor="ntc-temp"
                   className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  <span>{isFr ? 'Température ambiante' : 'درجة الحرارة الحالية'}</span>
+                  <span>{t('درجة الحرارة الحالية', 'Température ambiante', 'Ambient temperature')}</span>
                   <span className="code-ltr font-bold text-[#0b63ce] dark:text-blue-400">
-                    {tempC} °C
+                    {formatTemp(tempC, unitTemp, 0)}
                   </span>
                 </label>
                 <input
@@ -194,9 +236,9 @@ export function TechTools() {
                   className="mt-2 w-full accent-[#0b63ce]"
                 />
                 <div className="code-ltr mt-1 flex justify-between text-[11px] text-slate-400">
-                  <span>-5°C</span>
-                  <span>25°C</span>
-                  <span>65°C</span>
+                  <span>{formatTemp(-5, unitTemp, 0)}</span>
+                  <span>{formatTemp(25, unitTemp, 0)}</span>
+                  <span>{formatTemp(65, unitTemp, 0)}</span>
                 </div>
               </div>
 
@@ -205,7 +247,7 @@ export function TechTools() {
                   htmlFor="ntc-measured"
                   className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {isFr ? 'Mesure multimètre (kΩ)' : 'القراءة الفعلية بالملتيميتر (kΩ)'}
+                  {t('القراءة الفعلية بالملتيميتر (kΩ)', 'Mesure multimètre (kΩ)', 'Multimeter reading (kΩ)')}
                 </label>
                 <input
                   id="ntc-measured"
@@ -215,7 +257,7 @@ export function TechTools() {
                   value={measuredKOhm}
                   onChange={(e) => setMeasuredKOhm(e.target.value)}
                   className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-                    isFr ? 'text-left' : 'text-right'
+                    dir === 'ltr' ? 'text-left' : 'text-right'
                   }`}
                 />
               </div>
@@ -224,7 +266,7 @@ export function TechTools() {
             <div className="grid gap-4 border-t border-slate-200 pt-5 dark:border-slate-800 sm:grid-cols-3">
               <div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {isFr ? 'Résistance attendue' : 'المقاومة المتوقعة'}
+                  {t('المقاومة المتوقعة', 'Résistance attendue', 'Expected resistance')}
                 </div>
                 <div className="code-ltr mt-1 text-2xl font-bold text-[#0b63ce] dark:text-blue-400">
                   {expectedKOhm.toFixed(2)} kΩ
@@ -233,18 +275,18 @@ export function TechTools() {
 
               <div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {isFr ? 'Température équivalente' : 'الحرارة المكافئة لقراءتك'}
+                  {t('الحرارة المكافئة', 'Température équivalente', 'Equivalent temp')}
                 </div>
                 <div className="code-ltr mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
                   {estimatedTempFromMeasured !== null
-                    ? `${estimatedTempFromMeasured.toFixed(1)} °C`
+                    ? formatTemp(estimatedTempFromMeasured, unitTemp, 1)
                     : '—'}
                 </div>
               </div>
 
               <div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {isFr ? 'Écart mesuré' : 'تقييم الانحراف'}
+                  {t('تقييم الانحراف', 'Écart mesuré', 'Drift check')}
                 </div>
                 {ntcDiffPct !== null ? (
                   <div
@@ -255,12 +297,8 @@ export function TechTools() {
                     }`}
                   >
                     {Math.abs(ntcDiffPct) <= 12
-                      ? isFr
-                        ? 'OK — dans la tolérance'
-                        : 'سليم ضمن المدى'
-                      : isFr
-                      ? 'Dérive — remplacer'
-                      : 'منحرف — يُنصح بالاستبدال'}
+                      ? t('سليم ضمن المدى', 'OK — dans la tolérance', 'OK — within tolerance')
+                      : t('منحرف — يُنصح بالاستبدال', 'Dérive — remplacer', 'Out of range — replace')}
                     <span className="code-ltr block text-xs font-medium opacity-80">
                       {ntcDiffPct >= 0 ? '+' : ''}
                       {ntcDiffPct.toFixed(1)}%
@@ -276,40 +314,42 @@ export function TechTools() {
           <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724] lg:col-span-5">
             <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                {isFr
-                  ? `Table rapide (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`
-                  : `جدول المقاومة السريع (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`}
+                {t(
+                  `جدول المقاومة السريع (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`,
+                  `Table rapide (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`,
+                  `Quick chart (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`
+                )}
               </h3>
             </div>
             <table className="w-full text-start text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                 <tr>
                   <th className="px-5 py-2.5 font-semibold">
-                    {isFr ? 'Température' : 'درجة الحرارة'}
+                    {t('درجة الحرارة', 'Température', 'Temperature')}
                   </th>
                   <th className="px-5 py-2.5 font-semibold">
-                    {isFr ? 'Résistance' : 'المقاومة القياسية'}
+                    {t('المقاومة القياسية', 'Résistance', 'Resistance')}
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {ntcTableTemps.map((t) => {
-                  const r = calcNtcResistanceKOhm(ntcPreset.r25, ntcPreset.beta, t);
-                  const isCurrent = t === tempC;
+                {ntcTableTemps.map((tempVal) => {
+                  const r = calcNtcResistanceKOhm(ntcPreset.r25, ntcPreset.beta, tempVal);
+                  const isCurrent = tempVal === tempC;
                   return (
                     <tr
-                      key={t}
-                      onClick={() => setTempC(t)}
+                      key={tempVal}
+                      onClick={() => setTempC(tempVal)}
                       className={`cursor-pointer transition-colors ${
                         isCurrent
                           ? 'bg-[#eff6ff] font-semibold text-[#0b63ce] dark:bg-[#0b63ce]/15 dark:text-blue-400'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                       }`}
                     >
-                      <td className={`code-ltr px-5 py-2 ${isFr ? 'text-left' : 'text-right'}`}>
-                        {t} °C
+                      <td className={`code-ltr px-5 py-2 ${dir === 'ltr' ? 'text-left' : 'text-right'}`}>
+                        {formatTemp(tempVal, unitTemp, 0)}
                       </td>
-                      <td className={`code-ltr px-5 py-2 ${isFr ? 'text-left' : 'text-right'}`}>
+                      <td className={`code-ltr px-5 py-2 ${dir === 'ltr' ? 'text-left' : 'text-right'}`}>
                         {r.toFixed(2)} kΩ
                       </td>
                     </tr>
@@ -321,7 +361,7 @@ export function TechTools() {
         </div>
       )}
 
-      {/* TAB 2: Refrigerant P-T */}
+      {/* TAB 2: Refrigerant P-T (bar default!) */}
       {activeTab === 'refrigerant' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -342,21 +382,40 @@ export function TechTools() {
               ))}
             </div>
 
-            <div className="inline-flex gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800/80">
-              {(['psi', 'bar'] as const).map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  onClick={() => setUnitPressure(u)}
-                  className={`code-ltr rounded-md px-3 py-1.5 text-xs font-semibold uppercase transition-colors ${
-                    unitPressure === u
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-[#0f1724] dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {u}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800/80">
+                {(['bar', 'psi'] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setUnitPressure(u)}
+                    className={`code-ltr rounded-md px-3 py-1.5 text-xs font-semibold uppercase transition-colors ${
+                      unitPressure === u
+                        ? 'bg-white text-[#0b63ce] shadow-sm dark:bg-[#0f1724] dark:text-blue-400'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800/80">
+                {(['C', 'F'] as const).map((tu) => (
+                  <button
+                    key={tu}
+                    type="button"
+                    onClick={() => setUnitTemp(tu)}
+                    className={`code-ltr rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                      unitTemp === tu
+                        ? 'bg-white text-[#0b63ce] shadow-sm dark:bg-[#0f1724] dark:text-blue-400'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    °{tu}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -365,78 +424,86 @@ export function TechTools() {
               <div>
                 <h2
                   className={`code-ltr text-2xl font-bold text-[#0b63ce] dark:text-blue-400 ${
-                    isFr ? 'text-left' : 'text-right'
+                    dir === 'ltr' ? 'text-left' : 'text-right'
                   }`}
                 >
                   {activeRef.name}
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  {isFr
-                    ? `Classe de sécurité : ${activeRefFr.safetyClass}`
-                    : `تصنيف السلامة: ${activeRef.safetyClass}`}
+                  {t(
+                    `تصنيف السلامة: ${activeRefLoc.safetyClass}`,
+                    `Classe de sécurité : ${activeRefLoc.safetyClass}`,
+                    `Safety class: ${activeRefLoc.safetyClass}`
+                  )}
                 </p>
               </div>
 
               <dl className="divide-y divide-slate-200 border-t border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
                 <div className="flex items-center justify-between gap-2 py-2.5">
                   <dt className="text-slate-500 dark:text-slate-400">
-                    {isFr ? 'Pression d’aspiration (froid)' : 'ضغط السحب الطبيعي (تبريد)'}
+                    {t('ضغط السحب الطبيعي (تبريد)', 'Pression d’aspiration (froid)', 'Typical suction (cooling)')}
                   </dt>
                   <dd className="code-ltr font-bold text-slate-900 dark:text-slate-100">
-                    {unitPressure === 'psi'
-                      ? `${activeRef.typicalCoolingSuctionPsi[0]}–${activeRef.typicalCoolingSuctionPsi[1]} PSI`
-                      : `${psiToBar(activeRef.typicalCoolingSuctionPsi[0]).toFixed(1)}–${psiToBar(activeRef.typicalCoolingSuctionPsi[1]).toFixed(1)} bar`}
+                    {unitPressure === 'bar'
+                      ? `${psiToBar(activeRef.typicalCoolingSuctionPsi[0]).toFixed(1)}–${psiToBar(activeRef.typicalCoolingSuctionPsi[1]).toFixed(1)} bar`
+                      : `${activeRef.typicalCoolingSuctionPsi[0]}–${activeRef.typicalCoolingSuctionPsi[1]} PSI`}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-2.5">
                   <dt className="text-slate-500 dark:text-slate-400">
-                    {isFr ? 'Pression statique à 30 °C' : 'الضغط الساكن عند 30°م'}
+                    {t(
+                      `الضغط الساكن عند ${formatTemp(30, unitTemp, 0)}`,
+                      `Pression statique à ${formatTemp(30, unitTemp, 0)}`,
+                      `Standing pressure at ${formatTemp(30, unitTemp, 0)}`
+                    )}
                   </dt>
                   <dd className="code-ltr font-semibold text-slate-900 dark:text-slate-100">
-                    {unitPressure === 'psi'
-                      ? `${activeRef.typicalStandingPsi30C} PSI`
-                      : `${psiToBar(activeRef.typicalStandingPsi30C).toFixed(1)} bar`}
+                    {unitPressure === 'bar'
+                      ? `${psiToBar(activeRef.typicalStandingPsi30C).toFixed(1)} bar`
+                      : `${activeRef.typicalStandingPsi30C} PSI`}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-2.5">
                   <dt className="text-slate-500 dark:text-slate-400">
-                    {isFr ? 'Test étanchéité azote' : 'ضغط اختبار النيتروجين'}
+                    {t('ضغط اختبار النيتروجين', 'Test étanchéité azote', 'Nitrogen leak test')}
                   </dt>
                   <dd className="code-ltr font-semibold text-slate-900 dark:text-slate-100">
-                    {unitPressure === 'psi'
-                      ? `${activeRef.nitrogenTestPsi} PSI`
-                      : `${psiToBar(activeRef.nitrogenTestPsi).toFixed(1)} bar`}
+                    {unitPressure === 'bar'
+                      ? `${psiToBar(activeRef.nitrogenTestPsi).toFixed(1)} bar`
+                      : `${activeRef.nitrogenTestPsi} PSI`}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-2.5">
                   <dt className="text-slate-500 dark:text-slate-400">
-                    {isFr ? 'Huile compatible' : 'نوع الزيت المتوافق'}
+                    {t('نوع الزيت المتوافق', 'Huile compatible', 'Compatible oil')}
                   </dt>
                   <dd className="font-medium text-slate-900 dark:text-slate-100">
-                    {isFr ? activeRefFr.oilType : activeRef.oilType}
+                    {activeRefLoc.oilType}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-2.5">
                   <dt className="text-slate-500 dark:text-slate-400">
-                    {isFr ? 'Glissement (Glide)' : 'الانزلاق الحراري (Glide)'}
+                    {t('الانزلاق الحراري (Glide)', 'Glissement (Glide)', 'Temperature glide')}
                   </dt>
                   <dd className="font-medium text-slate-900 dark:text-slate-100">
-                    {isFr ? activeRefFr.glide : activeRef.glide}
+                    {activeRefLoc.glide}
                   </dd>
                 </div>
               </dl>
 
               <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-                {isFr ? activeRefFr.safetyNote : activeRef.safetyNote}
+                {activeRefLoc.safetyNote}
               </p>
             </div>
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724] lg:col-span-7">
               <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {isFr
-                    ? `Tableau pression-température (P-T) — ${activeRef.name}`
-                    : `جدول الضغط مقابل درجة التشبع (P-T Chart) — ${activeRef.name}`}
+                  {t(
+                    `جدول الضغط مقابل درجة التشبع (P-T) — ${activeRef.name}`,
+                    `Tableau pression-température (P-T) — ${activeRef.name}`,
+                    `Pressure-Temperature (P-T) Chart — ${activeRef.name}`
+                  )}
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -444,15 +511,21 @@ export function TechTools() {
                   <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                     <tr>
                       <th className="px-5 py-2.5 font-semibold">
-                        {isFr ? 'Saturation (°C)' : 'درجة التشبع (°C)'}
+                        {t(
+                          `التشبع (°${unitTemp})`,
+                          `Saturation (°${unitTemp})`,
+                          `Saturation (°${unitTemp})`
+                        )}
                       </th>
                       <th className="px-5 py-2.5 font-semibold">
-                        {isFr
-                          ? `Pression relative (${unitPressure.toUpperCase()})`
-                          : `الضغط النسبي (${unitPressure.toUpperCase()})`}
+                        {t(
+                          `الضغط النسبي (${unitPressure === 'bar' ? 'bar' : 'PSI'})`,
+                          `Pression relative (${unitPressure === 'bar' ? 'bar' : 'PSI'})`,
+                          `Gauge pressure (${unitPressure === 'bar' ? 'bar' : 'PSI'})`
+                        )}
                       </th>
                       <th className="px-5 py-2.5 font-semibold">
-                        {isFr ? 'Remarque' : 'ملاحظة تشغيلية'}
+                        {t('ملاحظة', 'Remarque', 'Note')}
                       </th>
                     </tr>
                   </thead>
@@ -473,33 +546,27 @@ export function TechTools() {
                         >
                           <td
                             className={`code-ltr px-5 py-2 font-semibold text-slate-900 dark:text-slate-100 ${
-                              isFr ? 'text-left' : 'text-right'
+                              dir === 'ltr' ? 'text-left' : 'text-right'
                             }`}
                           >
-                            {row.tempC} °C
+                            {formatTemp(row.tempC, unitTemp, 0)}
                           </td>
                           <td
                             className={`code-ltr px-5 py-2 font-bold text-[#0b63ce] dark:text-blue-400 ${
-                              isFr ? 'text-left' : 'text-right'
+                              dir === 'ltr' ? 'text-left' : 'text-right'
                             }`}
                           >
-                            {unitPressure === 'psi'
-                              ? `${row.psi} PSI`
-                              : `${psiToBar(row.psi).toFixed(2)} bar`}
+                            {unitPressure === 'bar'
+                              ? `${psiToBar(row.psi).toFixed(2)} bar`
+                              : `${row.psi} PSI`}
                           </td>
                           <td className="px-5 py-2 text-slate-500 dark:text-slate-400">
                             {isEvap
-                              ? isFr
-                                ? 'Plage idéale d’évaporation (froid)'
-                                : 'نطاق التبخير المثالي (التبريد)'
+                              ? t('نطاق التبخير المثالي', 'Plage idéale d’évaporation', 'Ideal evaporating range')
                               : isCond
-                              ? isFr
-                                ? 'Plage de condensation estivale'
-                                : 'نطاق التكثيف الصيفي المعتاد'
+                              ? t('نطاق التكثيف الصيفي', 'Plage de condensation estivale', 'Summer condensing range')
                               : row.tempC === 0
-                              ? isFr
-                                ? 'Seuil de givrage évaporateur'
-                                : 'حد التجمد على المبخر'
+                              ? t('حد التجمد على المبخر', 'Seuil de givrage évaporateur', 'Coil freeze threshold')
                               : '—'}
                           </td>
                         </tr>
@@ -519,14 +586,18 @@ export function TechTools() {
           <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724] sm:p-6 lg:col-span-7">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                {isFr
-                  ? 'Estimation de la puissance frigorifique'
-                  : 'تقدير السعة التبريدية المطلوبة للغرفة'}
+                {t(
+                  'تقدير السعة التبريدية المطلوبة للغرفة',
+                  'Estimation de la puissance frigorifique',
+                  'Cooling Capacity Estimator'
+                )}
               </h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {isFr
-                  ? 'Renseignez les dimensions et l’exposition pour obtenir la capacité recommandée.'
-                  : 'أدخل أبعاد الغرفة وظروفها الحرارية للحصول على السعة التقديرية بالـ BTU والحصان والطن تبريد.'}
+                {t(
+                  'أدخل أبعاد الغرفة وظروفها الحرارية للحصول على السعة التقديرية.',
+                  'Renseignez les dimensions et l’exposition pour obtenir la capacité recommandée.',
+                  'Enter room dimensions and heat load factors for recommended capacity.'
+                )}
               </p>
             </div>
 
@@ -536,7 +607,7 @@ export function TechTools() {
                   htmlFor="btu-area"
                   className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {isFr ? 'Surface de la pièce (m²)' : 'مساحة الغرفة (م²)'}
+                  {t('مساحة الغرفة (م²)', 'Surface de la pièce (m²)', 'Room area (m²)')}
                 </label>
                 <input
                   id="btu-area"
@@ -546,7 +617,7 @@ export function TechTools() {
                   value={areaM2}
                   onChange={(e) => setAreaM2(Number(e.target.value))}
                   className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-                    isFr ? 'text-left' : 'text-right'
+                    dir === 'ltr' ? 'text-left' : 'text-right'
                   }`}
                 />
               </div>
@@ -556,7 +627,7 @@ export function TechTools() {
                   htmlFor="btu-ceiling"
                   className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {isFr ? 'Hauteur sous plafond (m)' : 'ارتفاع السقف (متر)'}
+                  {t('ارتفاع السقف (متر)', 'Hauteur sous plafond (m)', 'Ceiling height (m)')}
                 </label>
                 <input
                   id="btu-ceiling"
@@ -567,7 +638,7 @@ export function TechTools() {
                   value={ceilingM}
                   onChange={(e) => setCeilingM(Number(e.target.value))}
                   className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-                    isFr ? 'text-left' : 'text-right'
+                    dir === 'ltr' ? 'text-left' : 'text-right'
                   }`}
                 />
               </div>
@@ -577,7 +648,7 @@ export function TechTools() {
                   htmlFor="btu-sun"
                   className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {isFr ? 'Exposition solaire' : 'التعرض لأشعة الشمس'}
+                  {t('التعرض لأشعة الشمس', 'Exposition solaire', 'Sun exposure')}
                 </label>
                 <select
                   id="btu-sun"
@@ -585,9 +656,9 @@ export function TechTools() {
                   onChange={(e) => setSunExposure(e.target.value as 'low' | 'medium' | 'high')}
                   className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 >
-                  <option value="low">{isFr ? 'Ombragée / Nord (faible)' : 'مظللة / بحري (منخفض)'}</option>
-                  <option value="medium">{isFr ? 'Exposition moyenne' : 'تعرض متوسط للشمس'}</option>
-                  <option value="high">{isFr ? 'Ensoleillée / Sud (élevée)' : 'واجهة شمس مباشرة / قبلي (مرتفع)'}</option>
+                  <option value="low">{t('مظللة (منخفض)', 'Ombragée (faible)', 'Shaded (low)')}</option>
+                  <option value="medium">{t('تعرض متوسط', 'Exposition moyenne', 'Moderate exposure')}</option>
+                  <option value="high">{t('شمس مباشرة (مرتفع)', 'Ensoleillée (élevée)', 'Direct sun (high)')}</option>
                 </select>
               </div>
 
@@ -596,7 +667,7 @@ export function TechTools() {
                   htmlFor="btu-people"
                   className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {isFr ? 'Nombre moyen d’occupants' : 'متوسط عدد الأشخاص'}
+                  {t('عدد الأشخاص', 'Nombre d’occupants', 'Occupants')}
                 </label>
                 <input
                   id="btu-people"
@@ -606,7 +677,7 @@ export function TechTools() {
                   value={occupants}
                   onChange={(e) => setOccupants(Number(e.target.value))}
                   className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-                    isFr ? 'text-left' : 'text-right'
+                    dir === 'ltr' ? 'text-left' : 'text-right'
                   }`}
                 />
               </div>
@@ -620,16 +691,18 @@ export function TechTools() {
                 className="h-4 w-4 rounded border-slate-300 accent-[#0b63ce]"
               />
               <span>
-                {isFr
-                  ? 'Dernier étage (toiture directement exposée au soleil)'
-                  : 'الغرفة في الدور الأخير (سطح معرض للشمس مباشرة)'}
+                {t(
+                  'الغرفة في الدور الأخير (سطح معرض للشمس)',
+                  'Dernier étage (toiture exposée au soleil)',
+                  'Top floor (sun-exposed roof)'
+                )}
               </span>
             </label>
           </section>
 
           <aside className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#0f1724] lg:col-span-5">
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {isFr ? 'Puissance commerciale recommandée' : 'القدرة التجارية الموصى بها'}
+              {t('القدرة التجارية الموصى بها', 'Puissance commerciale recommandée', 'Recommended size')}
             </div>
             <div className="mt-2 text-3xl font-bold text-[#0b63ce] dark:text-blue-400 sm:text-4xl">
               {btuResult.recommendedHp}
@@ -638,7 +711,7 @@ export function TechTools() {
             <dl className="mt-5 divide-y divide-slate-200 border-t border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
               <div className="flex items-center justify-between gap-2 py-3">
                 <dt className="text-slate-500 dark:text-slate-400">
-                  {isFr ? 'Charge thermique estimée' : 'الحمل الحراري المحسوب'}
+                  {t('الحمل الحراري المحسوب', 'Charge thermique estimée', 'Estimated load')}
                 </dt>
                 <dd className="code-ltr font-bold text-slate-900 dark:text-slate-100">
                   {btuResult.totalBtu.toLocaleString('en-US')} BTU/h
@@ -646,7 +719,7 @@ export function TechTools() {
               </div>
               <div className="flex items-center justify-between gap-2 py-3">
                 <dt className="text-slate-500 dark:text-slate-400">
-                  {isFr ? 'Palier standard le plus proche' : 'أقرب سعة قياسية'}
+                  {t('أقرب سعة قياسية', 'Palier standard le plus proche', 'Nearest standard size')}
                 </dt>
                 <dd className="code-ltr font-semibold text-slate-900 dark:text-slate-100">
                   {btuResult.standardBtu.toLocaleString('en-US')} BTU/h
@@ -654,19 +727,13 @@ export function TechTools() {
               </div>
               <div className="flex items-center justify-between gap-2 py-3">
                 <dt className="text-slate-500 dark:text-slate-400">
-                  {isFr ? 'Équivalent en tonnes froid' : 'المكافئ بالطن تبريد'}
+                  {t('المكافئ بالطن تبريد', 'Équivalent en tonnes froid', 'Cooling tons')}
                 </dt>
                 <dd className="code-ltr font-semibold text-slate-900 dark:text-slate-100">
                   {btuResult.tons.toFixed(2)} Ton
                 </dd>
               </div>
             </dl>
-
-            <p className="mt-4 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {isFr
-                ? 'Estimation rapide pour locaux résidentiels et bureaux. Ajouter une marge en cas de grandes baies vitrées ou d’appareils dégageant de la chaleur.'
-                : 'ملاحظة: هذا حساب تقديري سريع للأعمال المنزلية والمكتبية. للغرف ذات الأجهزة الحرارية الكثيرة أو الواجهات الزجاجية الكبيرة يُضاف هامش حمل إضافي.'}
-            </p>
           </aside>
         </div>
       )}

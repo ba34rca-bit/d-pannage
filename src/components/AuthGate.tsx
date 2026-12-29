@@ -13,8 +13,17 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { SafeImage } from './SafeImage';
 import { PWAInstallButton } from './PWAInstallButton';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import {
+  formatWebsiteLabel,
+  getAppDisplayName,
+  getAppTagline,
+  getLogoInitial,
+  getSafeHeroImageUrl,
+  getSafeLogoUrl,
+  normalizeWebsiteHref,
+} from '../utils/branding';
 
-const CUTAWAY_IMAGE = '/src/assets/images/ac_system_cutaway_1798479192846.jpg';
+const DEFAULT_CUTAWAY_IMAGE = '/src/assets/images/ac_system_cutaway_1798479192846.jpg';
 
 interface AuthGateProps {
   mode: 'auth' | 'pending' | 'suspended' | 'maintenance';
@@ -68,7 +77,7 @@ export function AuthGate({
   onUpdateUsername,
   onClearError,
 }: AuthGateProps) {
-  const { isFr } = useLanguage();
+  const { lang, isAr, t } = useLanguage();
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [emailTab, setEmailTab] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -81,6 +90,34 @@ export function AuthGate({
 
   const displayedError = localError || authError;
 
+  const appName = getAppDisplayName(settings, lang);
+  const appTagline = getAppTagline(settings);
+  const logoInitial = getLogoInitial(settings, lang);
+  const logoUrl = getSafeLogoUrl(settings);
+  const heroImage = getSafeHeroImageUrl(settings, DEFAULT_CUTAWAY_IMAGE);
+  const websiteHref = normalizeWebsiteHref(settings.websiteUrl);
+  const websiteLabel = formatWebsiteLabel(settings.websiteUrl);
+
+  const BrandLogo = ({ size = 'md' }: { size?: 'sm' | 'md' }) => {
+    const dims = size === 'sm' ? 'h-8 w-8 rounded-md text-sm' : 'h-9 w-9 rounded-xl text-sm shadow-sm';
+    if (logoUrl) {
+      return (
+        <img
+          src={logoUrl}
+          alt={appName}
+          className={`${dims} shrink-0 border border-slate-200 bg-white object-cover dark:border-slate-700`}
+        />
+      );
+    }
+    return (
+      <span
+        className={`flex ${dims} shrink-0 items-center justify-center bg-[#0b63ce] font-bold text-white`}
+      >
+        {logoInitial}
+      </span>
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
@@ -89,9 +126,11 @@ export function AuthGate({
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       setLocalError(
-        isFr
-          ? 'Veuillez saisir votre adresse e-mail et votre mot de passe.'
-          : 'يرجى إدخال البريد الإلكتروني وكلمة المرور.'
+        t(
+          'يرجى إدخال البريد الإلكتروني وكلمة المرور.',
+          'Veuillez saisir votre adresse e-mail et votre mot de passe.',
+          'Please enter your email address and password.'
+        )
       );
       return;
     }
@@ -100,23 +139,31 @@ export function AuthGate({
       const cleanName = username.trim();
       if (cleanName.length < 2) {
         setLocalError(
-          isFr
-            ? 'Veuillez saisir un nom complet (au moins 2 caractères).'
-            : 'يرجى إدخال اسم المستخدم (حرفين على الأقل).'
+          t(
+            'يرجى إدخال اسم المستخدم (حرفين على الأقل).',
+            'Veuillez saisir un nom complet (au moins 2 caractères).',
+            'Please enter your full name (at least 2 characters).'
+          )
         );
         return;
       }
       if (password.length < 6) {
         setLocalError(
-          isFr
-            ? 'Le mot de passe doit contenir au moins 6 caractères.'
-            : 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.'
+          t(
+            'كلمة المرور يجب أن تكون 6 أحرف على الأقل.',
+            'Le mot de passe doit contenir au moins 6 caractères.',
+            'Password must be at least 6 characters.'
+          )
         );
         return;
       }
       if (password !== confirmPassword) {
         setLocalError(
-          isFr ? 'Les mots de passe ne correspondent pas.' : 'كلمتا المرور غير متطابقتين.'
+          t(
+            'كلمتا المرور غير متطابقتين.',
+            'Les mots de passe ne correspondent pas.',
+            'Passwords do not match.'
+          )
         );
         return;
       }
@@ -144,20 +191,18 @@ export function AuthGate({
       <div className="flex min-h-[100dvh] items-center justify-center bg-[#f4f6f9] p-4 dark:bg-[#0b111a]">
         <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f1724] sm:p-8">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
-                {isFr ? 'T' : 'ت'}
-              </span>
-              <div className="leading-tight">
-                <div className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {isFr ? 'Tashkhees' : 'تشخيص'}
+            <div className="flex min-w-0 items-center gap-2.5">
+              <BrandLogo size="sm" />
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
+                  {appName}
                 </div>
-                <div className="code-ltr text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
-                  ProAirSolutions
+                <div className="code-ltr truncate text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
+                  {appTagline}
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <LanguageSwitcher compact />
               <PWAInstallButton compact />
             </div>
@@ -175,50 +220,66 @@ export function AuthGate({
 
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             {isPending
-              ? isFr
-                ? 'Votre demande est en cours de validation'
-                : 'طلب عضويتك قيد المراجعة'
+              ? t(
+                  'طلب عضويتك قيد المراجعة',
+                  'Votre demande est en cours de validation',
+                  'Your request is pending approval'
+                )
               : isSuspended
-              ? isFr
-                ? 'Ce compte est temporairement suspendu'
-                : 'هذا الحساب موقوف مؤقتاً'
-              : isFr
-              ? 'Plateforme en cours de mise à jour'
-              : 'المنصة قيد التحديث حالياً'}
+              ? t(
+                  'هذا الحساب موقوف مؤقتاً',
+                  'Ce compte est temporairement suspendu',
+                  'This account is temporarily suspended'
+                )
+              : t(
+                  'المنصة قيد التحديث حالياً',
+                  'Plateforme en cours de mise à jour',
+                  'Platform under maintenance'
+                )}
           </h1>
 
           <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             {isPending
-              ? isFr
-                ? 'Votre inscription a bien été enregistrée. L’accès au guide des pannes et aux outils sera ouvert dès validation de votre compte.'
-                : 'تم استلام طلب تسجيلك بنجاح. سيُفتح لك الدخول إلى دليل الأعطال والأدوات فور اعتماد حسابك.'
+              ? t(
+                  'تم استلام طلب تسجيلك بنجاح. سيُفتح لك الدخول إلى دليل الأعطال والأدوات فور اعتماد حسابك.',
+                  'Votre inscription a bien été enregistrée. L’accès au guide des pannes et aux outils sera ouvert dès validation de votre compte.',
+                  'Your registration has been received. Access to the error codes guide and field tools will unlock once your account is approved.'
+                )
               : isSuspended
-              ? isFr
-                ? 'L’accès à ce compte a été désactivé. Contactez votre responsable d’équipe pour obtenir de l’aide.'
-                : 'تم إيقاف صلاحية الدخول لهذا الحساب. يرجى التواصل مع مشرف الفريق للمساعدة.'
-              : isFr
-              ? 'Nous mettons à jour les données de la plateforme. Merci de réessayer dans un instant.'
-              : 'نعمل حالياً على تحديث بيانات المنصة. يرجى المحاولة مرة أخرى بعد قليل.'}
+              ? t(
+                  'تم إيقاف صلاحية الدخول لهذا الحساب. يرجى التواصل مع مشرف الفريق للمساعدة.',
+                  'L’accès à ce compte a été désactivé. Contactez votre responsable d’équipe pour obtenir de l’aide.',
+                  'Access for this account has been disabled. Please contact your team administrator for help.'
+                )
+              : t(
+                  'نعمل حالياً على تحديث بيانات المنصة. يرجى المحاولة مرة أخرى بعد قليل.',
+                  'Nous mettons à jour les données de la plateforme. Merci de réessayer dans un instant.',
+                  'We are currently updating the platform data. Please try again shortly.'
+                )}
           </p>
 
           {profile && (
             <dl className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-slate-50/70 text-xs dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900/50">
               <div className="flex items-center justify-between px-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">{isFr ? 'Nom' : 'الاسم'}</dt>
+                <dt className="text-slate-500 dark:text-slate-400">
+                  {t('الاسم', 'Nom', 'Name')}
+                </dt>
                 <dd className="font-semibold text-slate-900 dark:text-slate-100">
                   {profile.username}
                 </dd>
               </div>
               <div className="flex items-center justify-between px-4 py-2.5">
                 <dt className="text-slate-500 dark:text-slate-400">
-                  {isFr ? 'E-mail' : 'البريد الإلكتروني'}
+                  {t('البريد الإلكتروني', 'E-mail', 'Email')}
                 </dt>
                 <dd className="code-ltr font-medium text-slate-800 dark:text-slate-200">
                   {profile.email}
                 </dd>
               </div>
               <div className="flex items-center justify-between px-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">{isFr ? 'Statut' : 'الحالة'}</dt>
+                <dt className="text-slate-500 dark:text-slate-400">
+                  {t('الحالة', 'Statut', 'Status')}
+                </dt>
                 <dd
                   className={`font-bold ${
                     isPending
@@ -229,16 +290,10 @@ export function AuthGate({
                   }`}
                 >
                   {isPending
-                    ? isFr
-                      ? 'En attente d’activation'
-                      : 'بانتظار التفعيل'
+                    ? t('بانتظار التفعيل', 'En attente d’activation', 'Pending approval')
                     : isSuspended
-                    ? isFr
-                      ? 'Suspendu'
-                      : 'موقوف'
-                    : isFr
-                    ? 'Maintenance'
-                    : 'تحديث مؤقت'}
+                    ? t('موقوف', 'Suspendu', 'Suspended')
+                    : t('تحديث مؤقت', 'Maintenance', 'Maintenance')}
                 </dd>
               </div>
             </dl>
@@ -248,7 +303,11 @@ export function AuthGate({
             <form onSubmit={handleSavePendingName} className="mt-4 flex items-end gap-2">
               <div className="flex-1">
                 <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {isFr ? 'Modifier le nom affiché' : 'تعديل الاسم الظاهر في الطلب'}
+                  {t(
+                    'تعديل الاسم الظاهر في الطلب',
+                    'Modifier le nom affiché',
+                    'Update display name'
+                  )}
                 </label>
                 <input
                   type="text"
@@ -264,7 +323,9 @@ export function AuthGate({
                 disabled={isBusy}
                 className="h-9 shrink-0 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
-                {nameSaved ? (isFr ? 'Enregistré' : 'تم الحفظ') : isFr ? 'Enregistrer' : 'حفظ'}
+                {nameSaved
+                  ? t('تم الحفظ', 'Enregistré', 'Saved')
+                  : t('حفظ', 'Enregistrer', 'Save')}
               </button>
             </form>
           )}
@@ -277,7 +338,7 @@ export function AuthGate({
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#0b63ce] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6] disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${isBusy ? 'animate-spin' : ''}`} />
-              {isFr ? 'Actualiser le statut' : 'تحديث الحالة'}
+              {t('تحديث الحالة', 'Actualiser le statut', 'Refresh status')}
             </button>
 
             <button
@@ -287,22 +348,22 @@ export function AuthGate({
               className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <LogOut className="h-4 w-4" />
-              {isFr ? 'Déconnexion' : 'خروج'}
+              {t('خروج', 'Déconnexion', 'Sign out')}
             </button>
           </div>
 
           <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <span className="code-ltr font-semibold text-slate-700 dark:text-slate-300">
-              ProAirSolutions
+              {appTagline}
             </span>
             <a
-              href="https://www.frigoriste34.net"
+              href={websiteHref}
               target="_blank"
               rel="noopener noreferrer"
               className="code-ltr inline-flex items-center gap-1 font-medium text-[#0b63ce] hover:underline dark:text-blue-400"
             >
               <Globe className="h-3.5 w-3.5" />
-              www.frigoriste34.net
+              {websiteLabel}
             </a>
           </div>
         </div>
@@ -318,15 +379,13 @@ export function AuthGate({
         {/* Minimal top bar */}
         <header className="flex items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-sm font-bold text-white shadow-sm">
-              {isFr ? 'T' : 'ت'}
-            </span>
+            <BrandLogo />
             <div className="min-w-0 leading-tight">
               <div className="truncate whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {isFr ? 'Tashkhees' : 'تشخيص'}
+                {appName}
               </div>
               <div className="code-ltr truncate text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
-                ProAirSolutions
+                {appTagline}
               </div>
             </div>
           </div>
@@ -341,41 +400,49 @@ export function AuthGate({
           {/* Mobile-only compact visual hero */}
           <div className="relative mb-5 h-32 overflow-hidden rounded-2xl bg-slate-900 shadow-sm lg:hidden">
             <SafeImage
-              src={CUTAWAY_IMAGE}
-              alt={isFr ? 'Climatiseur split inverter' : 'نظام تكييف سبليت إنفرتر'}
+              src={heroImage}
+              alt={t('نظام تكييف سبليت إنفرتر', 'Climatiseur split inverter', 'Inverter split AC unit')}
               className="h-full w-full object-cover opacity-80"
-              fallbackTitle={isFr ? 'Diagnostic climatisation' : 'مرجع أعطال التكييف'}
+              fallbackTitle={t('مرجع أعطال التكييف', 'Diagnostic climatisation', 'AC diagnostics')}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/20" />
             <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3.5 text-white">
               <div className="min-w-0">
                 <div className="code-ltr text-[11px] font-semibold text-blue-300">
-                  ProAirSolutions
+                  {appTagline}
                 </div>
                 <div className="truncate text-sm font-bold">
-                  {isFr ? 'Guide terrain CVC & Inverter' : 'المرجع الميداني لفنيي التكييف'}
+                  {t(
+                    'المرجع الميداني لفنيي التكييف',
+                    'Guide terrain AC & Inverter',
+                    'Field guide for AC technicians'
+                  )}
                 </div>
               </div>
               <span className="shrink-0 rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm">
-                {isFr ? 'Hors ligne' : 'دون إنترنت'}
+                {t('دون إنترنت', 'Hors ligne', 'Offline')}
               </span>
             </div>
           </div>
 
           <h1 className="text-balance text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
-            {isFr
-              ? 'Référence de diagnostic pour techniciens CVC'
-              : 'مرجع فنيي التكييف لتشخيص الأعطال'}
+            {t(
+              'مرجع فنيي التكييف لتشخيص الأعطال',
+              'Référence de diagnostic pour techniciens AC',
+              'Diagnostic reference for AC technicians'
+            )}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            {isFr
-              ? 'Connectez-vous pour accéder au guide des codes erreur, au schéma interactif et aux outils de mesure terrain.'
-              : 'سجّل دخولك للوصول إلى دليل أكواد الأعطال، مخطط الفحص التفاعلي، وأدوات القياس الميدانية.'}
+            {t(
+              'سجّل دخولك للوصول إلى دليل أكواد الأعطال، مخطط الفحص التفاعلي، وأدوات القياس الميدانية.',
+              'Connectez-vous pour accéder au guide des codes erreur, au schéma interactif et aux outils de mesure terrain.',
+              'Sign in to access the error codes guide, interactive diagram, and field measurement tools.'
+            )}
           </p>
 
           {settings.announcement && (
             <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
-              <strong className="font-semibold">{isFr ? 'Note : ' : 'تنويه: '}</strong>
+              <strong className="font-semibold">{t('تنويه: ', 'Note : ', 'Note: ')}</strong>
               {settings.announcement}
             </div>
           )}
@@ -387,11 +454,13 @@ export function AuthGate({
               ) && (
                 <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
                   <strong className="font-bold">
-                    {isFr ? 'Conseil mobile : ' : 'تنبيه لمستخدمي الهاتف: '}
+                    {t('تنبيه لمستخدمي الهاتف: ', 'Conseil mobile : ', 'Mobile tip: ')}
                   </strong>
-                  {isFr
-                    ? 'Vous utilisez un navigateur intégré (WhatsApp/Facebook…). Pour éviter une page blanche lors de la connexion Google, appuyez sur le menu (⋮) puis « Ouvrir dans Chrome / Safari ».'
-                    : 'أنت تفتح التطبيق داخل متصفح داخلي (مثل واتساب أو فيسبوك). لتجنب الصفحة البيضاء عند الدخول بحساب Google، اضغط على القائمة (⋮) ثم اختر «فتح في المتصفح Chrome / Safari».'}
+                  {t(
+                    'أنت تفتح التطبيق داخل متصفح داخلي (مثل واتساب أو فيسبوك). لتجنب الصفحة البيضاء عند الدخول بحساب Google، اضغط على القائمة (⋮) ثم اختر «فتح في المتصفح Chrome / Safari».',
+                    'Vous utilisez un navigateur intégré (WhatsApp/Facebook…). Pour éviter une page blanche lors de la connexion Google, appuyez sur le menu (⋮) puis « Ouvrir dans Chrome / Safari ».',
+                    'You are using an in-app browser (WhatsApp/Facebook…). To avoid a blank screen during Google sign-in, tap the menu (⋮) and choose “Open in Chrome / Safari”.'
+                  )}
                 </div>
               )}
 
@@ -410,18 +479,16 @@ export function AuthGate({
             >
               <GoogleMark />
               {isBusy
-                ? isFr
-                  ? 'Connexion en cours...'
-                  : 'جاري تسجيل الدخول...'
-                : isFr
-                ? 'Continuer avec Google'
-                : 'المتابعة بحساب Google'}
+                ? t('جاري تسجيل الدخول...', 'Connexion en cours...', 'Signing in...')
+                : t('المتابعة بحساب Google', 'Continuer avec Google', 'Continue with Google')}
             </button>
 
             <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">
-              {isFr
-                ? 'Les nouveaux comptes sont activés après vérification.'
-                : 'العضويات الجديدة تُفعَّل بعد مراجعة الطلب.'}
+              {t(
+                'العضويات الجديدة تُفعَّل بعد مراجعة الطلب.',
+                'Les nouveaux comptes sont activés après vérification.',
+                'New accounts are activated after administrator review.'
+              )}
             </p>
 
             {/* Secondary collapsible Email/Password option */}
@@ -437,9 +504,11 @@ export function AuthGate({
               >
                 <span className="inline-flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5" />
-                  {isFr
-                    ? 'Se connecter ou s’inscrire par e-mail'
-                    : 'الدخول أو التسجيل بالبريد الإلكتروني'}
+                  {t(
+                    'الدخول أو التسجيل بالبريد الإلكتروني',
+                    'Se connecter ou s’inscrire par e-mail',
+                    'Sign in or register with email'
+                  )}
                 </span>
                 <ChevronDown
                   className={`h-4 w-4 transition-transform duration-150 ${
@@ -464,7 +533,7 @@ export function AuthGate({
                           : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                       }`}
                     >
-                      {isFr ? 'Connexion' : 'تسجيل الدخول'}
+                      {t('تسجيل الدخول', 'Connexion', 'Sign in')}
                     </button>
                     <button
                       type="button"
@@ -479,15 +548,17 @@ export function AuthGate({
                           : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                       }`}
                     >
-                      {isFr ? 'Nouveau compte' : 'حساب جديد'}
+                      {t('حساب جديد', 'Nouveau compte', 'New account')}
                     </button>
                   </div>
 
                   {emailTab === 'register' && !settings.allowRegistration ? (
                     <p className="py-5 text-center text-xs text-slate-600 dark:text-slate-400">
-                      {isFr
-                        ? 'Les nouvelles inscriptions sont temporairement fermées.'
-                        : 'التسجيل الجديد مغلق مؤقتاً في الوقت الحالي.'}
+                      {t(
+                        'التسجيل الجديد مغلق مؤقتاً في الوقت الحالي.',
+                        'Les nouvelles inscriptions sont temporairement fermées.',
+                        'New registrations are temporarily closed.'
+                      )}
                     </p>
                   ) : (
                     <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
@@ -497,7 +568,7 @@ export function AuthGate({
                             htmlFor="auth-username"
                             className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                           >
-                            {isFr ? 'Nom complet' : 'الاسم الكامل'}
+                            {t('الاسم الكامل', 'Nom complet', 'Full name')}
                           </label>
                           <input
                             id="auth-username"
@@ -506,7 +577,11 @@ export function AuthGate({
                             maxLength={60}
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
-                            placeholder={isFr ? 'Ex. Karim Benali' : 'مثال: أحمد محمد'}
+                            placeholder={t(
+                              'مثال: أحمد محمد',
+                              'Ex. Karim Benali',
+                              'e.g. Karim Benali'
+                            )}
                             className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           />
                         </div>
@@ -517,7 +592,7 @@ export function AuthGate({
                           htmlFor="auth-email"
                           className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                         >
-                          {isFr ? 'Adresse e-mail' : 'البريد الإلكتروني'}
+                          {t('البريد الإلكتروني', 'Adresse e-mail', 'Email address')}
                         </label>
                         <input
                           id="auth-email"
@@ -528,7 +603,7 @@ export function AuthGate({
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="name@example.com"
                           className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-                            isFr ? 'text-left' : 'text-right'
+                            isAr ? 'text-right' : 'text-left'
                           }`}
                         />
                       </div>
@@ -538,7 +613,7 @@ export function AuthGate({
                           htmlFor="auth-password"
                           className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                         >
-                          {isFr ? 'Mot de passe' : 'كلمة المرور'}
+                          {t('كلمة المرور', 'Mot de passe', 'Password')}
                         </label>
                         <input
                           id="auth-password"
@@ -547,7 +622,11 @@ export function AuthGate({
                           minLength={6}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          placeholder={isFr ? '6 caractères minimum' : '6 أحرف على الأقل'}
+                          placeholder={t(
+                            '6 أحرف على الأقل',
+                            '6 caractères minimum',
+                            'At least 6 characters'
+                          )}
                           className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         />
                       </div>
@@ -558,7 +637,11 @@ export function AuthGate({
                             htmlFor="auth-password-confirm"
                             className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                           >
-                            {isFr ? 'Confirmer le mot de passe' : 'تأكيد كلمة المرور'}
+                            {t(
+                              'تأكيد كلمة المرور',
+                              'Confirmer le mot de passe',
+                              'Confirm password'
+                            )}
                           </label>
                           <input
                             id="auth-password-confirm"
@@ -567,7 +650,11 @@ export function AuthGate({
                             minLength={6}
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder={isFr ? 'Répétez le mot de passe' : 'أعد كتابة كلمة المرور'}
+                            placeholder={t(
+                              'أعد كتابة كلمة المرور',
+                              'Répétez le mot de passe',
+                              'Repeat your password'
+                            )}
                             className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           />
                         </div>
@@ -579,16 +666,10 @@ export function AuthGate({
                         className="flex h-10 w-full items-center justify-center rounded-lg bg-[#0b63ce] text-sm font-semibold text-white transition-colors hover:bg-[#094fa6] disabled:opacity-60"
                       >
                         {isBusy
-                          ? isFr
-                            ? 'Traitement...'
-                            : 'جاري المعالجة...'
+                          ? t('جاري المعالجة...', 'Traitement...', 'Processing...')
                           : emailTab === 'login'
-                          ? isFr
-                            ? 'Se connecter'
-                            : 'دخول'
-                          : isFr
-                          ? 'Envoyer la demande'
-                          : 'إرسال طلب التسجيل'}
+                          ? t('دخول', 'Se connecter', 'Sign in')
+                          : t('إرسال طلب التسجيل', 'Envoyer la demande', 'Submit request')}
                       </button>
                     </form>
                   )}
@@ -602,19 +683,19 @@ export function AuthGate({
         <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="code-ltr font-semibold text-slate-700 dark:text-slate-200">
-              ProAirSolutions
+              {appTagline}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{isFr ? 'Mobile & ordinateur' : 'يعمل على الهاتف والحاسوب'}</span>
+            <span>{t('يعمل على الهاتف والحاسوب', 'Mobile & ordinateur', 'Mobile & desktop')}</span>
           </div>
           <a
-            href="https://www.frigoriste34.net"
+            href={websiteHref}
             target="_blank"
             rel="noopener noreferrer"
             className="code-ltr inline-flex items-center gap-1.5 font-semibold text-[#0b63ce] transition-colors hover:text-[#094fa6] hover:underline dark:text-blue-400 dark:hover:text-blue-300"
           >
             <Globe className="h-3.5 w-3.5" />
-            www.frigoriste34.net
+            {websiteLabel}
           </a>
         </footer>
       </div>
@@ -622,39 +703,43 @@ export function AuthGate({
       {/* Product Visual Column */}
       <div className="relative hidden overflow-hidden bg-slate-900 lg:col-span-6 lg:block">
         <SafeImage
-          src={CUTAWAY_IMAGE}
-          alt={isFr ? 'Climatiseur split inverter' : 'نظام تكييف سبليت إنفرتر'}
+          src={heroImage}
+          alt={t('نظام تكييف سبليت إنفرتر', 'Climatiseur split inverter', 'Inverter split AC unit')}
           className="h-full w-full object-cover opacity-85"
-          fallbackTitle={isFr ? 'Diagnostic climatisation' : 'مرجع أعطال التكييف'}
+          fallbackTitle={t('مرجع أعطال التكييف', 'Diagnostic climatisation', 'AC diagnostics')}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
         <div className="absolute inset-x-0 bottom-0 p-10 text-white">
           <h2 className="text-balance text-2xl font-bold leading-snug">
-            {isFr
-              ? 'Tout ce qu’il faut sur le chantier, dans une seule application'
-              : 'كل ما تحتاجه في موقع الصيانة داخل تطبيق واحد'}
+            {t(
+              'كل ما تحتاجه في موقع الصيانة داخل تطبيق واحد',
+              'Tout ce qu’il faut sur le chantier, dans une seule application',
+              'Everything you need on-site in one clean app'
+            )}
           </h2>
           <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-slate-300">
-            {isFr
-              ? 'Accès rapide aux codes erreur avec check-list de contrôle, tables NTC et pressions P-T des fluides, plus un journal personnel d’interventions.'
-              : 'وصول سريع لمعاني أكواد الأعطال مع خطوات الفحص المرقمة، وجداول مقاومة الحساسات NTC وضغوط الفريون، وسجل شخصي لتوثيق أعمال الصيانة.'}
+            {t(
+              'وصول سريع لمعاني أكواد الأعطال مع خطوات الفحص المرقمة، وجداول مقاومة الحساسات NTC وضغوط الفريون بـ bar، وسجل موثّق لأعمال الصيانة.',
+              'Accès rapide aux codes erreur avec check-list de contrôle, tables NTC et pressions P-T en bar, plus un journal d’interventions.',
+              'Fast lookup for error codes with numbered checklists, NTC resistance tables, refrigerant P-T charts in bar, and service logs.'
+            )}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/15 pt-4 text-xs text-slate-200 tabular-nums">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>{isFr ? '12 marques majeures' : '12 ماركة عالمية'}</span>
+              <span>{t('12 ماركة عالمية', '12 marques majeures', '12 major brands')}</span>
               <span aria-hidden="true">·</span>
-              <span>{isFr ? 'Schéma interactif' : 'مخطط أعطال تفاعلي'}</span>
+              <span>{t('مخطط أعطال تفاعلي', 'Schéma interactif', 'Interactive diagram')}</span>
               <span aria-hidden="true">·</span>
-              <span>{isFr ? 'Mode hors ligne' : 'يعمل دون إنترنت'}</span>
+              <span>{t('يعمل دون إنترنت', 'Mode hors ligne', 'Offline ready')}</span>
             </div>
             <a
-              href="https://www.frigoriste34.net"
+              href={websiteHref}
               target="_blank"
               rel="noopener noreferrer"
               className="code-ltr inline-flex items-center gap-1.5 font-semibold text-white hover:underline"
             >
               <Globe className="h-3.5 w-3.5" />
-              www.frigoriste34.net
+              {websiteLabel}
             </a>
           </div>
         </div>

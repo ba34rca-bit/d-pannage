@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Plus, Trash2, X } from 'lucide-react';
+import { Download, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { Brand, ServiceLogEntry } from '../types';
 import { BRANDS, BRAND_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -10,6 +10,10 @@ interface ServiceLogProps {
   brands?: Brand[];
   brandMap?: Record<string, Brand>;
   onAdd: (entry: Omit<ServiceLogEntry, 'id' | 'ownerId' | 'ownerUsername'>) => void;
+  onUpdate?: (
+    id: string,
+    entry: Omit<ServiceLogEntry, 'id' | 'ownerId' | 'ownerUsername'>
+  ) => void | Promise<void>;
   onUpdateStatus: (id: string, status: ServiceLogEntry['status']) => void;
   onDelete: (id: string) => void;
   draftPrefill: {
@@ -33,14 +37,17 @@ export function ServiceLog({
   brands = BRANDS,
   brandMap = BRAND_MAP,
   onAdd,
+  onUpdate,
   onUpdateStatus,
   onDelete,
   draftPrefill,
   onClearPrefill,
   readOnly = false,
 }: ServiceLogProps) {
-  const { lang, isFr } = useLanguage();
+  const { lang, isAr, t } = useLanguage();
   const [showForm, setShowForm] = useState(!readOnly && Boolean(draftPrefill));
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editingDate, setEditingDate] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<'all' | ServiceLogEntry['status']>('all');
 
   const [siteName, setSiteName] = useState('');
@@ -54,6 +61,8 @@ export function ServiceLog({
 
   useEffect(() => {
     if (!readOnly && draftPrefill) {
+      setEditingEntryId(null);
+      setEditingDate(null);
       setBrandId(draftPrefill.brandId);
       setModel(draftPrefill.series ?? '');
       setCode(draftPrefill.code);
@@ -68,18 +77,9 @@ export function ServiceLog({
   );
 
   const statusLabel = (s: ServiceLogEntry['status']) => {
-    if (isFr) {
-      return s === 'resolved'
-        ? 'Résolu'
-        : s === 'waiting_parts'
-        ? 'Attente pièces'
-        : 'À suivre';
-    }
-    return s === 'resolved'
-      ? 'تم الإصلاح'
-      : s === 'waiting_parts'
-      ? 'بانتظار قطع غيار'
-      : 'تحتاج متابعة';
+    if (s === 'resolved') return t('تم الإصلاح', 'Résolu', 'Resolved');
+    if (s === 'waiting_parts') return t('بانتظار قطع غيار', 'Attente pièces', 'Waiting parts');
+    return t('تحتاج متابعة', 'À suivre', 'Follow-up');
   };
 
   const filteredEntries = useMemo(() => {
@@ -87,23 +87,11 @@ export function ServiceLog({
     return entries.filter((e) => e.status === filterStatus);
   }, [entries, filterStatus]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (readOnly || !siteName.trim() || !diagnosis.trim()) return;
-
-    onAdd({
-      date: new Date().toISOString().slice(0, 10),
-      siteName: siteName.trim(),
-      brandId,
-      model: model.trim() || (isFr ? 'Non précisé' : 'غير محدد'),
-      code: code.trim() || '—',
-      diagnosis: diagnosis.trim(),
-      actionTaken: actionTaken.trim() || (isFr ? 'Contrôle initial' : 'فحص أولي'),
-      status,
-      technicianNote: technicianNote.trim(),
-    });
-
+  const resetForm = () => {
+    setEditingEntryId(null);
+    setEditingDate(null);
     setSiteName('');
+    setBrandId('lg');
     setModel('');
     setCode('');
     setDiagnosis('');
@@ -114,10 +102,59 @@ export function ServiceLog({
     onClearPrefill();
   };
 
+  const startEdit = (entry: ServiceLogEntry) => {
+    if (readOnly) return;
+    setEditingEntryId(entry.id);
+    setEditingDate(entry.date);
+    setSiteName(entry.siteName);
+    setBrandId(entry.brandId);
+    setModel(entry.model);
+    setCode(entry.code === '—' ? '' : entry.code);
+    setDiagnosis(entry.diagnosis);
+    setActionTaken(entry.actionTaken);
+    setStatus(entry.status);
+    setTechnicianNote(entry.technicianNote);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (readOnly || !siteName.trim() || !diagnosis.trim()) return;
+
+    const payload: Omit<ServiceLogEntry, 'id' | 'ownerId' | 'ownerUsername'> = {
+      date: editingDate || new Date().toISOString().slice(0, 10),
+      siteName: siteName.trim(),
+      brandId,
+      model: model.trim() || t('غير محدد', 'Non précisé', 'Not specified'),
+      code: code.trim() || '—',
+      diagnosis: diagnosis.trim(),
+      actionTaken: actionTaken.trim() || t('فحص أولي', 'Contrôle initial', 'Initial check'),
+      status,
+      technicianNote: technicianNote.trim(),
+    };
+
+    if (editingEntryId && onUpdate) {
+      await onUpdate(editingEntryId, payload);
+    } else {
+      onAdd(payload);
+    }
+
+    resetForm();
+  };
+
   const handleExportCsv = () => {
-    const headers = isFr
-      ? ['Date', 'Client / Site', 'Marque', 'Modèle', 'Code', 'Diagnostic', 'Action', 'Statut', 'Notes']
-      : ['التاريخ', 'العميل / الموقع', 'الماركة', 'الموديل', 'الكود', 'التشخيص', 'الإجراء المنفذ', 'الحالة', 'ملاحظات'];
+    const headers = [
+      t('التاريخ', 'Date', 'Date'),
+      t('العميل / الموقع', 'Client / Site', 'Client / Site'),
+      t('الماركة', 'Marque', 'Brand'),
+      t('الموديل', 'Modèle', 'Model'),
+      t('الكود', 'Code', 'Code'),
+      t('التشخيص', 'Diagnostic', 'Diagnosis'),
+      t('الإجراء المنفذ', 'Action', 'Action'),
+      t('الحالة', 'Statut', 'Status'),
+      t('ملاحظات', 'Notes', 'Notes'),
+    ];
     const rows = entries.map((e) => [
       e.date,
       e.siteName,
@@ -151,12 +188,14 @@ export function ServiceLog({
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            {isFr ? 'Journal d’interventions' : 'سجل الصيانة الميداني'}
+            {t('سجل الصيانة الميداني', 'Journal d’interventions', 'Field Service Log')}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {isFr
-              ? 'Consignez les pannes et réparations par client avec export Excel (CSV).'
-              : 'وثّق الأعطال والإجراءات المنفذة لكل عميل مع إمكانية التصدير إلى Excel (CSV).'}
+            {t(
+              'وثّق الأعطال والإجراءات المنفذة لكل عميل مع إمكانية التصدير إلى Excel (CSV).',
+              'Consignez les pannes et réparations par client avec export Excel (CSV).',
+              'Track faults and repairs per site with Excel (CSV) export.'
+            )}
           </p>
         </div>
 
@@ -168,17 +207,25 @@ export function ServiceLog({
               className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:h-9 sm:flex-initial"
             >
               <Download className="h-3.5 w-3.5" />
-              {isFr ? 'Exporter CSV' : 'تصدير CSV'}
+              {t('تصدير CSV', 'Exporter CSV', 'Export CSV')}
             </button>
           )}
           {!readOnly && (
             <button
               type="button"
-              onClick={() => setShowForm((v) => !v)}
+              onClick={() => {
+                if (showForm && editingEntryId) {
+                  resetForm();
+                } else {
+                  setEditingEntryId(null);
+                  setEditingDate(null);
+                  setShowForm((v) => !v);
+                }
+              }}
               className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] sm:h-9 sm:flex-initial"
             >
               <Plus className="h-4 w-4" />
-              {isFr ? 'Nouvelle intervention' : 'تسجيل صيانة جديدة'}
+              {t('تسجيل صيانة جديدة', 'Nouvelle intervention', 'New log entry')}
             </button>
           )}
         </div>
@@ -186,9 +233,11 @@ export function ServiceLog({
 
       {readOnly && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
-          {isFr
-            ? 'Mode lecture seule — l’ajout, la modification et la suppression des fiches sont réservés aux administrateurs.'
-            : 'وضع القراءة فقط — إضافة وتعديل وحذف سجلات الصيانة متاحة للإدارة فقط.'}
+          {t(
+            'وضع القراءة فقط — إضافة وتعديل وحذف سجلات الصيانة متاحة للإدارة فقط.',
+            'Mode lecture seule — l’ajout, la modification et la suppression des fiches sont réservés aux administrateurs.',
+            'Read-only mode — adding, editing, and deleting service logs is restricted to administrators.'
+          )}
         </div>
       )}
 
@@ -199,16 +248,15 @@ export function ServiceLog({
         >
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isFr ? 'Ajouter une intervention' : 'إضافة سجل عمل جديد'}
+              {editingEntryId
+                ? t('تعديل سجل الصيانة', 'Modifier l’intervention', 'Edit service entry')
+                : t('إضافة سجل عمل جديد', 'Ajouter une intervention', 'Add service entry')}
             </h2>
             <button
               type="button"
-              onClick={() => {
-                setShowForm(false);
-                onClearPrefill();
-              }}
+              onClick={resetForm}
               className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
-              aria-label={isFr ? 'Fermer le formulaire' : 'إغلاق النموذج'}
+              aria-label={t('إغلاق النموذج', 'Fermer le formulaire', 'Close form')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -217,21 +265,25 @@ export function ServiceLog({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Client / Site *' : 'اسم العميل / الموقع *'}
+                {t('اسم العميل / الموقع *', 'Client / Site *', 'Client / Site *')}
               </label>
               <input
                 type="text"
                 required
                 value={siteName}
                 onChange={(e) => setSiteName(e.target.value)}
-                placeholder={isFr ? 'Ex. Bureau Horizon — 3e étage' : 'مثال: شركة النور — الدور 3'}
+                placeholder={t(
+                  'مثال: شركة النور — الدور 3',
+                  'Ex. Bureau Horizon — 3e étage',
+                  'e.g. Horizon Office — 3rd Floor'
+                )}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Marque' : 'الماركة'}
+                {t('الماركة', 'Marque', 'Brand')}
               </label>
               <select
                 value={brandId}
@@ -240,7 +292,7 @@ export function ServiceLog({
               >
                 {brands.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {isFr ? getBrandDisplayName(b, lang) : `${b.nameAr} (${b.nameEn})`}
+                    {isAr ? `${b.nameAr} (${b.nameEn})` : getBrandDisplayName(b, lang)}
                   </option>
                 ))}
               </select>
@@ -248,29 +300,33 @@ export function ServiceLog({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Code erreur' : 'كود العطل'}
+                {t('كود العطل', 'Code erreur', 'Error code')}
               </label>
               <input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder={isFr ? 'Ex. CH05' : 'مثال: CH05'}
+                placeholder={t('مثال: CH05', 'Ex. CH05', 'e.g. CH05')}
                 className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-                  isFr ? 'text-left' : 'text-right'
+                  isAr ? 'text-right' : 'text-left'
                 }`}
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Série / Modèle' : 'السلسلة / الموديل'}
+                {t('السلسلة / الموديل', 'Série / Modèle', 'Series / Model')}
               </label>
               <input
                 type="text"
                 list="service-log-series-options"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder={isFr ? 'Ex. Alpha Inverter 18 000 BTU' : 'مثال: ألفا إنفرتر 2.25 حصان'}
+                placeholder={t(
+                  'مثال: ألفا إنفرتر 18000 BTU',
+                  'Ex. Alpha Inverter 18 000 BTU',
+                  'e.g. Alpha Inverter 18,000 BTU'
+                )}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
               {selectedBrandSeries.length > 0 && (
@@ -284,7 +340,7 @@ export function ServiceLog({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Statut' : 'الحالة'}
+                {t('الحالة', 'Statut', 'Status')}
               </label>
               <select
                 value={status}
@@ -299,40 +355,52 @@ export function ServiceLog({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Action effectuée' : 'الإجراء المنفذ'}
+                {t('الإجراء المنفذ', 'Action effectuée', 'Action taken')}
               </label>
               <input
                 type="text"
                 value={actionTaken}
                 onChange={(e) => setActionTaken(e.target.value)}
-                placeholder={isFr ? 'Ex. Remplacement sonde NTC 10kΩ' : 'مثال: استبدال حساس NTC 10kΩ'}
+                placeholder={t(
+                  'مثال: استبدال حساس NTC 10kΩ',
+                  'Ex. Remplacement sonde NTC 10kΩ',
+                  'e.g. Replaced 10kΩ NTC sensor'
+                )}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Diagnostic *' : 'التشخيص *'}
+                {t('التشخيص *', 'Diagnostic *', 'Diagnosis *')}
               </label>
               <input
                 type="text"
                 required
                 value={diagnosis}
                 onChange={(e) => setDiagnosis(e.target.value)}
-                placeholder={isFr ? 'Description de la panne...' : 'وصف العطل المكتشف...'}
+                placeholder={t(
+                  'وصف العطل المكتشف...',
+                  'Description de la panne...',
+                  'Describe the fault found...'
+                )}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {isFr ? 'Note complémentaire' : 'ملاحظة إضافية'}
+                {t('ملاحظة إضافية', 'Note complémentaire', 'Additional note')}
               </label>
               <input
                 type="text"
                 value={technicianNote}
                 onChange={(e) => setTechnicianNote(e.target.value)}
-                placeholder={isFr ? 'Pression gaz, ampérage, réf. pièce...' : 'ضغط الغاز، الأمبير، رقم القطعة...'}
+                placeholder={t(
+                  'الضغط (bar)، الأمبير، رقم القطعة...',
+                  'Pression (bar), ampérage, réf. pièce...',
+                  'Pressure (bar), amps, part no...'
+                )}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </div>
@@ -341,19 +409,18 @@ export function ServiceLog({
           <div className="mt-5 flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => {
-                setShowForm(false);
-                onClearPrefill();
-              }}
+              onClick={resetForm}
               className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              {isFr ? 'Annuler' : 'إلغاء'}
+              {t('إلغاء', 'Annuler', 'Cancel')}
             </button>
             <button
               type="submit"
               className="h-9 rounded-lg bg-[#0b63ce] px-5 text-xs font-semibold text-white hover:bg-[#094fa6]"
             >
-              {isFr ? 'Enregistrer' : 'حفظ السجل'}
+              {editingEntryId
+                ? t('حفظ التعديلات', 'Mettre à jour', 'Save changes')
+                : t('حفظ السجل', 'Enregistrer', 'Save entry')}
             </button>
           </div>
         </form>
@@ -362,7 +429,14 @@ export function ServiceLog({
       {entries.length > 0 && (
         <div className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800/80">
           {[
-            { id: 'all' as const, label: isFr ? `Tous (${entries.length})` : `الكل (${entries.length})` },
+            {
+              id: 'all' as const,
+              label: t(
+                `الكل (${entries.length})`,
+                `Tous (${entries.length})`,
+                `All (${entries.length})`
+              ),
+            },
             { id: 'resolved' as const, label: statusLabel('resolved') },
             { id: 'waiting_parts' as const, label: statusLabel('waiting_parts') },
             { id: 'follow_up' as const, label: statusLabel('follow_up') },
@@ -386,16 +460,24 @@ export function ServiceLog({
       {entries.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center dark:border-slate-700 dark:bg-[#0f1724]">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            {isFr ? 'Aucune intervention enregistrée' : 'سجل الصيانة فارغ حالياً'}
+            {t(
+              'سجل الصيانة فارغ حالياً',
+              'Aucune intervention enregistrée',
+              'No service entries yet'
+            )}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500 dark:text-slate-400">
             {readOnly
-              ? isFr
-                ? 'Aucune fiche d’intervention n’a encore été publiée par l’administration.'
-                : 'لم تقم الإدارة بنشر أي سجل صيانة حتى الآن.'
-              : isFr
-              ? 'Ajoutez votre première intervention ici ou utilisez le bouton « Consigner » depuis une fiche code erreur.'
-              : 'سجّل أول عملية فحص أو إصلاح هنا، أو اضغط «تسجيل في السجل» مباشرة من داخل أي كود عطل في الدليل.'}
+              ? t(
+                  'لم تقم الإدارة بنشر أي سجل صيانة حتى الآن.',
+                  'Aucune fiche d’intervention n’a encore été publiée par l’administration.',
+                  'No service logs have been published by the administrator yet.'
+                )
+              : t(
+                  'سجّل أول عملية فحص أو إصلاح هنا، أو اضغط «تسجيل في السجل» مباشرة من داخل أي كود عطل في الدليل.',
+                  'Ajoutez votre première intervention ici ou utilisez le bouton « Consigner » depuis une fiche code erreur.',
+                  'Add your first service entry here or tap “Log job” directly from any error code detail.'
+                )}
           </p>
           {!readOnly && (
             <button
@@ -404,7 +486,7 @@ export function ServiceLog({
               className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
             >
               <Plus className="h-4 w-4" />
-              {isFr ? 'Ajouter la première fiche' : 'إضافة أول سجل'}
+              {t('إضافة أول سجل', 'Ajouter la première fiche', 'Add first entry')}
             </button>
           )}
         </div>
@@ -439,7 +521,7 @@ export function ServiceLog({
                 <div>
                   <div className="text-sm text-slate-800 dark:text-slate-200">{entry.diagnosis}</div>
                   <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {isFr ? 'Action : ' : 'الإجراء: '}
+                    {t('الإجراء: ', 'Action : ', 'Action: ')}
                     {entry.actionTaken}
                     {entry.technicianNote ? ` · ${entry.technicianNote}` : ''}
                   </div>
@@ -465,14 +547,26 @@ export function ServiceLog({
                         <option value="waiting_parts">{statusLabel('waiting_parts')}</option>
                         <option value="follow_up">{statusLabel('follow_up')}</option>
                       </select>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(entry.id)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
-                        aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {onUpdate && (
+                          <button
+                            type="button"
+                            onClick={() => startEdit(entry)}
+                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:border-slate-700 dark:hover:bg-blue-950/30 dark:hover:text-blue-400"
+                            aria-label={t('تعديل السجل', 'Modifier la fiche', 'Edit entry')}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDelete(entry.id)}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                          aria-label={t('حذف السجل', 'Supprimer la fiche', 'Delete entry')}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>
@@ -485,13 +579,21 @@ export function ServiceLog({
             <table className="w-full text-start text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">{isFr ? 'Date' : 'التاريخ'}</th>
-                  <th className="px-4 py-3 font-semibold">{isFr ? 'Client / Site' : 'الموقع / العميل'}</th>
-                  <th className="px-4 py-3 font-semibold">{isFr ? 'Marque & Code' : 'الماركة والكود'}</th>
-                  <th className="px-4 py-3 font-semibold">{isFr ? 'Diagnostic & Action' : 'التشخيص والإجراء'}</th>
-                  <th className="px-4 py-3 font-semibold">{isFr ? 'Statut' : 'الحالة'}</th>
+                  <th className="px-4 py-3 font-semibold">{t('التاريخ', 'Date', 'Date')}</th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t('الموقع / العميل', 'Client / Site', 'Client / Site')}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t('الماركة والكود', 'Marque & Code', 'Brand & Code')}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t('التشخيص والإجراء', 'Diagnostic & Action', 'Diagnosis & Action')}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">{t('الحالة', 'Statut', 'Status')}</th>
                   {!readOnly && (
-                    <th className="px-4 py-3 font-semibold">{isFr ? 'Suppr.' : 'حذف'}</th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('إجراءات', 'Actions', 'Actions')}
+                    </th>
                   )}
                 </tr>
               </thead>
@@ -520,7 +622,7 @@ export function ServiceLog({
                     <td className="px-4 py-3">
                       <div className="text-slate-900 dark:text-slate-100">{entry.diagnosis}</div>
                       <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        {isFr ? 'Action : ' : 'الإجراء: '}
+                        {t('الإجراء: ', 'Action : ', 'Action: ')}
                         {entry.actionTaken}
                         {entry.technicianNote ? ` · ${entry.technicianNote}` : ''}
                       </div>
@@ -547,15 +649,27 @@ export function ServiceLog({
                       )}
                     </td>
                     {!readOnly && (
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => onDelete(entry.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400"
-                          aria-label={isFr ? 'Supprimer la fiche' : 'حذف السجل'}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <div className="flex items-center gap-1">
+                          {onUpdate && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(entry)}
+                              className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/30 dark:hover:text-blue-400"
+                              aria-label={t('تعديل السجل', 'Modifier la fiche', 'Edit entry')}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDelete(entry.id)}
+                            className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                            aria-label={t('حذف السجل', 'Supprimer la fiche', 'Delete entry')}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>

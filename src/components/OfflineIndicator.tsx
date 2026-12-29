@@ -4,7 +4,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 
 export function OfflineIndicator() {
   const isOnline = useOnlineStatus();
-  const { isFr } = useLanguage();
+  const { t } = useLanguage();
 
   if (isOnline) return null;
 
@@ -15,9 +15,11 @@ export function OfflineIndicator() {
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
       <span>
-        {isFr
-          ? 'Mode hors ligne — le guide et les outils restent disponibles'
-          : 'وضع عدم الاتصال — الدليل والأدوات متاحة من الذاكرة'}
+        {t(
+          'وضع عدم الاتصال — الدليل والأدوات متاحة من الذاكرة',
+          'Mode hors ligne — le guide et les outils restent disponibles',
+          'Offline mode — guide and tools remain available'
+        )}
       </span>
     </div>
   );

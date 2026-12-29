@@ -10,8 +10,16 @@ import {
   LogOut,
   Globe,
 } from 'lucide-react';
-import type { AppView, UserProfile } from '../types';
+import type { AppView, PublicSettings, UserProfile } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  formatWebsiteLabel,
+  getAppDisplayName,
+  getAppTagline,
+  getLogoInitial,
+  getSafeLogoUrl,
+  normalizeWebsiteHref,
+} from '../utils/branding';
 
 interface SidebarProps {
   activeView: AppView;
@@ -24,6 +32,7 @@ interface SidebarProps {
   logCount: number;
   pendingUsersCount: number;
   profile: UserProfile;
+  settings?: PublicSettings;
   onOpenBookmarks: () => void;
   onLogout: () => void;
 }
@@ -39,11 +48,18 @@ export function Sidebar({
   logCount,
   pendingUsersCount,
   profile,
+  settings,
   onOpenBookmarks,
   onLogout,
 }: SidebarProps) {
-  const { isFr } = useLanguage();
+  const { lang, dir, t } = useLanguage();
   const isAdmin = profile.role === 'admin';
+  const appName = getAppDisplayName(settings, lang);
+  const tagline = getAppTagline(settings);
+  const logoUrl = getSafeLogoUrl(settings);
+  const logoInitial = getLogoInitial(settings, lang);
+  const websiteHref = normalizeWebsiteHref(settings?.websiteUrl);
+  const websiteLabel = formatWebsiteLabel(settings?.websiteUrl);
 
   const navItems: Array<{
     id: AppView;
@@ -54,38 +70,38 @@ export function Sidebar({
   }> = [
     {
       id: 'codes',
-      label: isFr ? 'Guide des codes' : 'دليل الأكواد',
-      desc: isFr ? 'Recherche par marque' : 'بحث شامل حسب الماركة',
+      label: t('دليل الأكواد', 'Guide des codes', 'Error Codes'),
+      desc: t('بحث شامل حسب الماركة', 'Recherche par marque', 'Browse by brand'),
       icon: Search,
     },
     {
       id: 'diagram',
-      label: isFr ? 'Schéma interactif' : 'مخطط الأعطال',
-      desc: isFr ? 'Filtrer par composant' : 'تصفية عبر مكونات الجهاز',
+      label: t('مخطط الأعطال', 'Schéma interactif', 'Fault Diagram'),
+      desc: t('تصفية عبر مكونات الجهاز', 'Filtrer par composant', 'Filter by component'),
       icon: Layers,
     },
     {
       id: 'wizard',
-      label: isFr ? 'Diagnostic guidé' : 'المُشخِّص التفاعلي',
-      desc: isFr ? 'Arbre par symptôme' : 'تشخيص حسب العَرَض',
+      label: t('المُشخِّص التفاعلي', 'Diagnostic guidé', 'Symptom Guide'),
+      desc: t('تشخيص حسب العَرَض', 'Arbre par symptôme', 'Troubleshoot by symptom'),
       icon: Stethoscope,
     },
     {
       id: 'tools',
-      label: isFr ? 'Outils technicien' : 'أدوات الفني',
-      desc: isFr ? 'NTC · Gaz · BTU' : 'حساسات · فريون · سعة',
+      label: t('أدوات الفني', 'Outils technicien', 'Tech Tools'),
+      desc: t('حساسات · فريون · سعة', 'NTC · Gaz · BTU', 'NTC · Gas · BTU'),
       icon: SlidersHorizontal,
     },
     {
       id: 'log',
-      label: isFr ? 'Journal d’interventions' : 'سجل الصيانة',
-      desc: isFr ? 'Interventions & export' : 'أعمال وتقارير محفوظة',
+      label: t('سجل الصيانة', 'Journal', 'Service Log'),
+      desc: t('أعمال وتقارير محفوظة', 'Interventions & export', 'Logs & export'),
       icon: ClipboardList,
     },
     {
       id: 'admin',
-      label: isFr ? 'Administration' : 'لوحة الإدارة',
-      desc: isFr ? 'Comptes & paramètres' : 'تفعيل الفنيين والإعدادات',
+      label: t('لوحة الإدارة', 'Administration', 'Admin Panel'),
+      desc: t('التحكم الكامل والإعدادات', 'Comptes & paramètres', 'Users & settings'),
       icon: Shield,
       adminOnly: true,
     },
@@ -108,7 +124,7 @@ export function Sidebar({
 
       <aside
         className={`no-print fixed inset-y-0 z-50 flex w-64 flex-col bg-white transition-transform duration-200 ease-out dark:bg-[#0f1724] lg:static lg:z-auto lg:w-[252px] lg:shrink-0 lg:translate-x-0 ${
-          isFr
+          dir === 'ltr'
             ? `left-0 border-r border-slate-200 dark:border-slate-800 ${
                 isOpenMobile ? 'translate-x-0' : '-translate-x-full'
               }`
@@ -116,28 +132,36 @@ export function Sidebar({
                 isOpenMobile ? 'translate-x-0' : 'translate-x-full'
               }`
         }`}
-        aria-label={isFr ? 'Menu principal' : 'القائمة الرئيسية'}
+        aria-label={t('القائمة الرئيسية', 'Menu principal', 'Main menu')}
       >
-        {/* Brand header */}
+        {/* Brand header with customizable Logo Image */}
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0b63ce] text-sm font-bold text-white">
-              {isFr ? 'T' : 'ت'}
-            </span>
-            <div className="leading-tight">
-              <div className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {isFr ? 'Tashkhees' : 'تشخيص'}
+          <div className="flex min-w-0 items-center gap-2.5">
+            {logoUrl ? (
+              <img
+                src={logoUrl}
+                alt={appName}
+                className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-cover dark:border-slate-700"
+              />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0b63ce] text-sm font-bold text-white">
+                {logoInitial}
+              </span>
+            )}
+            <div className="min-w-0 leading-tight">
+              <div className="truncate whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {appName}
               </div>
-              <div className="code-ltr text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
-                ProAirSolutions
+              <div className="code-ltr truncate text-[11px] font-semibold text-[#0b63ce] dark:text-blue-400">
+                {tagline}
               </div>
             </div>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            className="flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:hidden"
-            aria-label={isFr ? 'Fermer le menu' : 'إغلاق القائمة'}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:hidden"
+            aria-label={t('إغلاق القائمة', 'Fermer le menu', 'Close menu')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -146,57 +170,59 @@ export function Sidebar({
         {/* Navigation links */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <div className="space-y-1">
-            {navItems.filter((item) => !item.adminOnly || isAdmin).map((item) => {
-              const Icon = item.icon;
-              const isActive = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelect(item.id)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-start transition-colors duration-150 ${
-                    isActive
-                      ? 'bg-[#eff6ff] text-[#0b63ce] dark:bg-[#0b63ce]/15 dark:text-blue-400'
-                      : 'text-slate-700 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
-                  }`}
-                >
-                  <Icon
-                    className={`h-[18px] w-[18px] shrink-0 ${
+            {navItems
+              .filter((item) => !item.adminOnly || isAdmin)
+              .map((item) => {
+                const Icon = item.icon;
+                const isActive = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelect(item.id)}
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-start transition-colors duration-150 ${
                       isActive
-                        ? 'text-[#0b63ce] dark:text-blue-400'
-                        : 'text-slate-400 dark:text-slate-500'
+                        ? 'bg-[#eff6ff] text-[#0b63ce] dark:bg-[#0b63ce]/15 dark:text-blue-400'
+                        : 'text-slate-700 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
                     }`}
-                    strokeWidth={isActive ? 2.1 : 1.8}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate whitespace-nowrap text-sm font-semibold">
-                        {item.label}
-                      </span>
-                      {item.id === 'log' && logCount > 0 && (
-                        <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
-                          {logCount}
-                        </span>
-                      )}
-                      {item.id === 'admin' && pendingUsersCount > 0 && (
-                        <span className="code-ltr text-xs font-bold text-amber-700 dark:text-amber-400">
-                          {pendingUsersCount}
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      className={`truncate text-xs ${
+                  >
+                    <Icon
+                      className={`h-[18px] w-[18px] shrink-0 ${
                         isActive
-                          ? 'text-[#0b63ce]/80 dark:text-blue-300/75'
-                          : 'text-slate-500 dark:text-slate-400'
+                          ? 'text-[#0b63ce] dark:text-blue-400'
+                          : 'text-slate-400 dark:text-slate-500'
                       }`}
-                    >
-                      {item.desc}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
+                      strokeWidth={isActive ? 2.1 : 1.8}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate whitespace-nowrap text-sm font-semibold">
+                          {item.label}
+                        </span>
+                        {item.id === 'log' && logCount > 0 && (
+                          <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
+                            {logCount}
+                          </span>
+                        )}
+                        {item.id === 'admin' && pendingUsersCount > 0 && (
+                          <span className="code-ltr text-xs font-bold text-amber-700 dark:text-amber-400">
+                            {pendingUsersCount}
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={`truncate text-xs ${
+                          isActive
+                            ? 'text-[#0b63ce]/80 dark:text-blue-300/75'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {item.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
           </div>
 
           <div className="mt-6 border-t border-slate-200 pt-4 dark:border-slate-800">
@@ -210,7 +236,7 @@ export function Sidebar({
             >
               <span className="flex items-center gap-2.5 whitespace-nowrap font-medium">
                 <Bookmark className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-                {isFr ? 'Codes favoris' : 'الأكواد المحفوظة'}
+                {t('الأكواد المحفوظة', 'Codes favoris', 'Saved codes')}
               </span>
               <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
                 {bookmarkCount}
@@ -219,7 +245,7 @@ export function Sidebar({
           </div>
         </nav>
 
-        {/* Active Account & Sign Out */}
+        {/* Active Account & Website */}
         <div className="border-t border-slate-200 px-4 py-3.5 dark:border-slate-800">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -228,37 +254,33 @@ export function Sidebar({
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {profile.role === 'admin'
-                  ? isFr
-                    ? 'Administrateur'
-                    : 'مدير النظام'
-                  : isFr
-                  ? 'Technicien agréé'
-                  : 'فني معتمد'}
+                  ? t('مدير النظام', 'Administrateur', 'Administrator')
+                  : t('فني معتمد', 'Technicien agréé', 'Technician')}
               </div>
             </div>
             <button
               type="button"
               onClick={onLogout}
-              title={isFr ? 'Déconnexion' : 'تسجيل الخروج'}
-              aria-label={isFr ? 'Déconnexion' : 'تسجيل الخروج'}
+              title={t('تسجيل الخروج', 'Déconnexion', 'Sign out')}
+              aria-label={t('تسجيل الخروج', 'Déconnexion', 'Sign out')}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
           <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-400 tabular-nums dark:border-slate-800/70 dark:text-slate-500">
-            <span>{isFr ? `${totalBrands} marques` : `${totalBrands} ماركة`}</span>
+            <span>{t(`${totalBrands} ماركة`, `${totalBrands} marques`, `${totalBrands} brands`)}</span>
             <span aria-hidden="true">·</span>
-            <span>{isFr ? `${totalCodes} codes` : `${totalCodes} كود موثق`}</span>
+            <span>{t(`${totalCodes} كود`, `${totalCodes} codes`, `${totalCodes} codes`)}</span>
           </div>
           <a
-            href="https://www.frigoriste34.net"
+            href={websiteHref}
             target="_blank"
             rel="noopener noreferrer"
             className="code-ltr mt-2 flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#0b63ce] transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] dark:border-slate-800 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-blue-950/40"
           >
             <Globe className="h-3.5 w-3.5 shrink-0" />
-            www.frigoriste34.net
+            <span className="truncate">{websiteLabel}</span>
           </a>
         </div>
       </aside>

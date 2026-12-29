@@ -74,10 +74,22 @@ service cloud.firestore {
 
     function isValidPublicSettings(data) {
       return data.keys().hasAll(['allowRegistration', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['allowRegistration', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'allowRegistration', 'maintenanceMode', 'announcement',
+          'appName', 'tagline', 'websiteUrl', 'logoUrl', 'heroImageUrl',
+          'pressureUnit', 'tempUnit',
+          'updatedBy', 'updatedAt'
+        ])
         && data.allowRegistration is bool
         && data.maintenanceMode is bool
         && data.announcement is string && data.announcement.size() <= 400
+        && isOptString(data, 'appName', 60)
+        && isOptString(data, 'tagline', 80)
+        && isOptString(data, 'websiteUrl', 160)
+        && isOptString(data, 'logoUrl', 1000)
+        && isOptString(data, 'heroImageUrl', 1000)
+        && (!('pressureUnit' in data) || data.pressureUnit in ['bar', 'psi'])
+        && (!('tempUnit' in data) || data.tempUnit in ['C', 'F'])
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
@@ -226,7 +238,12 @@ service cloud.firestore {
         && isValidPublicSettings(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['allowRegistration', 'maintenanceMode', 'announcement', 'updatedBy', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'allowRegistration', 'maintenanceMode', 'announcement',
+          'appName', 'tagline', 'websiteUrl', 'logoUrl', 'heroImageUrl',
+          'pressureUnit', 'tempUnit',
+          'updatedBy', 'updatedAt'
+        ]);
       allow delete: if false;
     }
 

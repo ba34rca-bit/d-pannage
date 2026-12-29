@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { AcComponentId, Brand, ErrorCode } from '../types';
-import { AC_COMPONENTS, BRAND_MAP, SEVERITY_META } from '../data/brands';
+import { AC_COMPONENTS, BRAND_MAP, CATEGORY_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   getBrandDisplayName,
+  getCategoryLabel,
   getComponentDesc,
   getComponentLabel,
-  getSeverityLabel,
 } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
 import { SafeImage } from './SafeImage';
@@ -16,9 +16,10 @@ interface InteractiveAcDiagramProps {
   errorCodes: ErrorCode[];
   brandMap?: Record<string, Brand>;
   onSelectCode: (code: ErrorCode) => void;
+  imageUrl?: string;
 }
 
-const CUTAWAY_IMAGE = '/src/assets/images/ac_system_cutaway_1798479192846.jpg';
+const DEFAULT_CUTAWAY_IMAGE = '/src/assets/images/ac_system_cutaway_1798479192846.jpg';
 
 const COMPONENT_COORDS: Record<AcComponentId, { x: number; y: number; num: string }> = {
   evap_sensor: { x: 24, y: 40, num: '1' },
@@ -39,8 +40,9 @@ export function InteractiveAcDiagram({
   errorCodes,
   brandMap = BRAND_MAP,
   onSelectCode,
+  imageUrl,
 }: InteractiveAcDiagramProps) {
-  const { lang, isFr } = useLanguage();
+  const { lang, dir, t } = useLanguage();
   const [selectedId, setSelectedId] = useState<AcComponentId>('indoor_pcb');
 
   const counts = useMemo(() => {
@@ -58,47 +60,51 @@ export function InteractiveAcDiagram({
   );
 
   const zones: Array<{ id: 'indoor' | 'between' | 'outdoor'; label: string }> = [
-    { id: 'indoor', label: isFr ? 'Unité intérieure' : 'الوحدة الداخلية' },
-    { id: 'between', label: isFr ? 'Liaison & tuyauterie' : 'التوصيل والمواسير' },
-    { id: 'outdoor', label: isFr ? 'Unité extérieure' : 'الوحدة الخارجية' },
+    { id: 'indoor', label: t('الوحدة الداخلية', 'Unité intérieure', 'Indoor unit') },
+    { id: 'between', label: t('التوصيل والمواسير', 'Liaison & tuyauterie', 'Lines & wiring') },
+    { id: 'outdoor', label: t('الوحدة الخارجية', 'Unité extérieure', 'Outdoor unit') },
   ];
 
-  const ForwardArrow = isFr ? ArrowRight : ArrowLeft;
+  const ForwardArrow = dir === 'ltr' ? ArrowRight : ArrowLeft;
+  const diagramSrc = imageUrl || DEFAULT_CUTAWAY_IMAGE;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            {isFr ? 'Schéma de pannes interactif' : 'مخطط الأعطال التفاعلي'}
+            {t('مخطط الأعطال التفاعلي', 'Schéma de pannes interactif', 'Interactive Fault Diagram')}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {isFr
-              ? 'Sélectionnez un composant sur le schéma ou dans la liste pour afficher les codes associés.'
-              : 'اختر أي مكون على الرسم التوضيحي أو من القائمة لعرض جميع أكواد الأعطال المرتبطة به عبر الماركات.'}
+            {t(
+              'اختر أي مكون على الرسم التوضيحي أو من القائمة لعرض جميع أكواد الأعطال المرتبطة به.',
+              'Sélectionnez un composant sur le schéma ou dans la liste pour afficher les codes associés.',
+              'Select any component on the diagram or list to view linked error codes.'
+            )}
           </p>
         </div>
         <div className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
-          {isFr
-            ? `${AC_COMPONENTS.length} composants · ${errorCodes.length} codes liés`
-            : `${AC_COMPONENTS.length} مكوناً رئيسياً · ${errorCodes.length} كوداً مرتبطاً`}
+          {t(
+            `${AC_COMPONENTS.length} مكوناً · ${errorCodes.length} كود`,
+            `${AC_COMPONENTS.length} composants · ${errorCodes.length} codes`,
+            `${AC_COMPONENTS.length} components · ${errorCodes.length} codes`
+          )}
         </div>
       </div>
 
-      {/* Main Split */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
             <div className="relative aspect-video w-full select-none bg-slate-100 dark:bg-slate-900">
               <SafeImage
-                src={CUTAWAY_IMAGE}
-                alt={
-                  isFr
-                    ? 'Vue en coupe d’un climatiseur split inverter'
-                    : 'مقطع توضيحي لنظام تكييف سبليت إنفرتر يوضح الوحدة الداخلية والخارجية ومواسير النحاس'
-                }
+                src={diagramSrc}
+                alt={t(
+                  'مقطع توضيحي لنظام تكييف سبليت إنفرتر',
+                  'Vue en coupe d’un climatiseur split inverter',
+                  'Cutaway view of a split inverter AC system'
+                )}
                 className="h-full w-full object-cover"
-                fallbackTitle={isFr ? 'Schéma climatisation split' : 'مخطط نظام التكييف السبليت'}
+                fallbackTitle={t('مخطط نظام التكييف السبليت', 'Schéma climatisation split', 'Split AC diagram')}
               />
               <div className="pointer-events-none absolute inset-0 bg-slate-950/10" />
 
@@ -128,22 +134,21 @@ export function InteractiveAcDiagram({
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
               <span>
-                {isFr ? 'Composant sélectionné : ' : 'المكون المحدد: '}
+                {t('المكون المحدد: ', 'Composant sélectionné : ', 'Selected: ')}
                 <strong className="font-semibold text-slate-900 dark:text-slate-100">
                   {COMPONENT_COORDS[activeMeta.id].num}. {getComponentLabel(activeMeta, lang)}
                 </strong>
               </span>
               <span className="tabular-nums">
-                {isFr ? `${matchingCodes.length} codes` : `${matchingCodes.length} كود مسجل`}
+                {t(`${matchingCodes.length} كود`, `${matchingCodes.length} codes`, `${matchingCodes.length} codes`)}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Component Selector */}
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724] lg:col-span-4">
           <h2 className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-            {isFr ? 'Composants du circuit' : 'مكونات دائرة التكييف'}
+            {t('مكونات دائرة التكييف', 'Composants du circuit', 'System components')}
           </h2>
           <div className="space-y-4">
             {zones.map((zone) => {
@@ -194,7 +199,6 @@ export function InteractiveAcDiagram({
         </div>
       </div>
 
-      {/* Linked Codes Table */}
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -210,7 +214,7 @@ export function InteractiveAcDiagram({
           {matchingCodes.map((raw) => {
             const code = getLocalizedErrorCode(raw, lang);
             const brand = brandMap[raw.brandId];
-            const sev = SEVERITY_META[raw.severity];
+            const cat = CATEGORY_MAP[raw.category];
             return (
               <button
                 key={raw.id}
@@ -231,9 +235,7 @@ export function InteractiveAcDiagram({
                       {raw.series ? ` · ${raw.series}` : ''}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className={`font-semibold ${sev.textClass}`}>
-                      {getSeverityLabel(raw.severity, lang)}
-                    </span>
+                    <span>{getCategoryLabel(cat, lang, raw.category)}</span>
                   </div>
                 </div>
                 <ForwardArrow className="mt-2 h-4 w-4 shrink-0 text-slate-400" />
@@ -247,18 +249,16 @@ export function InteractiveAcDiagram({
           <table className="w-full text-start text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3 font-semibold">{isFr ? 'Code' : 'الكود'}</th>
-                <th className="px-5 py-3 font-semibold">{isFr ? 'Marque' : 'الماركة'}</th>
-                <th className="px-5 py-3 font-semibold">{isFr ? 'Description' : 'وصف العطل'}</th>
-                <th className="px-5 py-3 font-semibold">{isFr ? 'Gravité' : 'الخطورة'}</th>
-                <th className="px-5 py-3 font-semibold">{isFr ? 'Action' : 'الإجراء'}</th>
+                <th className="px-5 py-3 font-semibold">{t('الكود', 'Code', 'Code')}</th>
+                <th className="px-5 py-3 font-semibold">{t('الماركة', 'Marque', 'Brand')}</th>
+                <th className="px-5 py-3 font-semibold">{t('وصف العطل', 'Description', 'Description')}</th>
+                <th className="px-5 py-3 font-semibold">{t('الإجراء', 'Action', 'Action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {matchingCodes.map((raw) => {
                 const code = getLocalizedErrorCode(raw, lang);
                 const brand = brandMap[raw.brandId];
-                const sev = SEVERITY_META[raw.severity];
                 return (
                   <tr
                     key={raw.id}
@@ -273,12 +273,9 @@ export function InteractiveAcDiagram({
                       {raw.series ? ` · ${raw.series}` : ''}
                     </td>
                     <td className="px-5 py-3 text-slate-900 dark:text-slate-100">{code.title}</td>
-                    <td className={`whitespace-nowrap px-5 py-3 text-xs font-semibold ${sev.textClass}`}>
-                      {getSeverityLabel(raw.severity, lang)}
-                    </td>
                     <td className="whitespace-nowrap px-5 py-3 text-xs text-[#0b63ce] dark:text-blue-400">
                       <span className="inline-flex items-center gap-1 font-medium">
-                        {isFr ? 'Voir les étapes' : 'عرض الخطوات'}
+                        {t('عرض الخطوات', 'Voir les étapes', 'View steps')}
                         <ForwardArrow className="h-3.5 w-3.5" />
                       </span>
                     </td>

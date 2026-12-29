@@ -27,30 +27,28 @@ export function BrandBrowserBar({
   totalCodes,
   onEnterBrand,
 }: BrandBrowserBarProps) {
-  const { lang, isFr } = useLanguage();
-  const ForwardIcon = isFr ? ChevronRight : ChevronLeft;
+  const { lang, dir, t } = useLanguage();
+  const ForwardIcon = dir === 'ltr' ? ChevronRight : ChevronLeft;
 
   return (
     <section
-      aria-label={isFr ? 'Choisir une marque' : 'اختيار الماركة'}
+      aria-label={t('اختيار الماركة', 'Choisir une marque', 'Choose a brand')}
       className="space-y-3"
     >
-      {/* Section Header */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0b63ce] dark:bg-blue-950/60 dark:text-blue-400">
             <LayoutGrid className="h-4 w-4" />
           </span>
           <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-            {isFr ? 'Choisissez une marque' : 'اختر الماركة'}
+            {t('اختر الماركة', 'Choisissez une marque', 'Choose a brand')}
           </h2>
         </div>
         <span className="shrink-0 text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
-          {isFr ? `${brands.length} marques` : `${brands.length} ماركة`}
+          {t(`${brands.length} ماركة`, `${brands.length} marques`, `${brands.length} brands`)}
         </span>
       </div>
 
-      {/* Prominent "All Brands" Card */}
       <button
         type="button"
         onClick={() => onEnterBrand('all')}
@@ -61,18 +59,19 @@ export function BrandBrowserBar({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-bold leading-tight">
-            {isFr ? 'Toutes les marques' : 'جميع الماركات'}
+            {t('جميع الماركات', 'Toutes les marques', 'All brands')}
           </span>
           <span className="mt-0.5 block truncate text-xs text-blue-100 tabular-nums">
-            {isFr
-              ? `Parcourir les ${totalCodes} codes erreur`
-              : `تصفح كافة الأكواد (${totalCodes} كود)`}
+            {t(
+              `تصفح كافة الأكواد (${totalCodes} كود)`,
+              `Parcourir les ${totalCodes} codes erreur`,
+              `Browse all ${totalCodes} error codes`
+            )}
           </span>
         </span>
         <ForwardIcon className="h-5 w-5 shrink-0 text-white/85" />
       </button>
 
-      {/* Clean Tappable Brand Cards Grid */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
         {brands.map((brand) => {
           const count = codeCountByBrand[brand.id] ?? 0;
@@ -94,13 +93,15 @@ export function BrandBrowserBar({
                   {name}
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                  {isFr ? `${count} codes` : `${count} كود`}
+                  {t(`${count} كود`, `${count} codes`, `${count} codes`)}
                   {seriesCount > 0
-                    ? isFr
-                      ? ` · ${seriesCount} série${seriesCount > 1 ? 's' : ''}`
-                      : ` · ${seriesCount} سلسلة`
+                    ? t(
+                        ` · ${seriesCount} سلسلة`,
+                        ` · ${seriesCount} série${seriesCount > 1 ? 's' : ''}`,
+                        ` · ${seriesCount} series`
+                      )
                     : ''}
-                  {brand.isCustom ? (isFr ? ' · Ajoutée' : ' · مضافة') : ''}
+                  {brand.isCustom ? t(' · مضافة', ' · Ajoutée', ' · Custom') : ''}
                 </span>
               </span>
               <ForwardIcon className="h-4 w-4 shrink-0 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />

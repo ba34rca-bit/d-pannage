@@ -1,7 +1,7 @@
 import type { AppLanguage } from '../contexts/LanguageContext';
 import type { ErrorCode, MeasurementCheck } from '../types';
 
-interface ErrorCodeFrOverride {
+interface ErrorCodeOverride {
   title: string;
   summary: string;
   causes?: string[];
@@ -12,13 +12,13 @@ interface ErrorCodeFrOverride {
   measurements?: MeasurementCheck[];
 }
 
-export const ERROR_CODES_FR: Record<string, ErrorCodeFrOverride> = {
+export const ERROR_CODES_FR: Record<string, ErrorCodeOverride> = {
   'lg-ch01': { title: 'Défaut sonde d’ambiance intérieure (Indoor Air Sensor)', summary: 'Coupure, court-circuit ou dérive hors plage de la thermistance mesurant l’air repris.' },
   'lg-ch02': { title: 'Défaut sonde batterie évaporateur (Pipe In Sensor)', summary: 'La carte ne lit pas correctement la température de l’échangeur intérieur ; risque de givrage.' },
   'lg-ch05': { title: 'Erreur de communication intérieure / extérieure', summary: 'Absence ou corruption du signal série entre la carte intérieure et la carte extérieure.' },
   'lg-ch10': { title: 'Arrêt ou défaut vitesse ventilateur intérieur (BLDC)', summary: 'Vitesse insuffisante, blocage mécanique ou perte du signal de retour (FG/Hall).' },
   'lg-ch21': { title: 'Surintensité compresseur / défaut module IPM (DC Peak)', summary: 'Pic de courant continu ou court-circuit détecté sur le module de puissance Inverter.' },
-  'lg-ch32': { title: 'Température refoulement compresseur élevée', summary: 'La sonde de refoulement dépasse le seuil critique (manque de gaz, condenseur sale ou surchauffe).' },
+  'lg-ch32': { title: 'Température refoulement compresseur élevée', summary: 'La sonde de refoulement dépasse le seuil limite (manque de gaz, condenseur sale ou surchauffe).' },
   'lg-ch38': { title: 'Manque de réfrigérant ou suspicion de fuite', summary: 'Écart insuffisant entre la température de batterie et l’ambiance pendant le refroidissement.' },
   'lg-ch67': { title: 'Blocage ou arrêt ventilateur extérieur', summary: 'Rotation anormale ou défaut de retour tachymétrique du moteur ventilateur condenseur.' },
 
@@ -66,7 +66,7 @@ export const ERROR_CODES_FR: Record<string, ErrorCodeFrOverride> = {
 
   'mit-e6': { title: 'Erreur communication int./ext. (Serial Signal)', summary: 'Perte d’échange de données série sur le câble d’interconnexion.' },
   'mit-p8': { title: 'Température tuyauterie anormale', summary: 'Écart thermique anormal sur les sondes de ligne frigorifique.' },
-  'mit-u2': { title: 'Température refoulement compresseur élevée', summary: 'Surchauffe critique mesurée en sortie compresseur.' },
+  'mit-u2': { title: 'Température refoulement compresseur élevée', summary: 'Surchauffe élevée mesurée en sortie compresseur.' },
   'mit-u4': { title: 'Coupure ou court-circuit sonde int./ext.', summary: 'Anomalie sur l’une des thermistances de mesure du système.' },
   'mit-f5': { title: 'Défaut capteur ou pressostat haute pression', summary: 'Signal hors plage sur le dispositif de sécurité haute pression.' },
 
@@ -104,7 +104,100 @@ export const ERROR_CODES_FR: Record<string, ErrorCodeFrOverride> = {
   'uni-p0': { title: 'Protection module puissance compresseur (IPM)', summary: 'Surintensité ou défaut thermique sur le module Inverter.' },
 };
 
+export const ERROR_CODES_EN: Record<string, ErrorCodeOverride> = {
+  'lg-ch01': { title: 'Indoor Air Temp Sensor Fault', summary: 'Open circuit, short circuit, or out-of-range return air thermistor reading.' },
+  'lg-ch02': { title: 'Indoor Evaporator Coil Sensor Fault (Pipe In)', summary: 'Control board cannot read the indoor coil temperature correctly; icing risk.' },
+  'lg-ch05': { title: 'Indoor / Outdoor Communication Error', summary: 'Missing or corrupted serial signal between indoor and outdoor control boards.' },
+  'lg-ch10': { title: 'Indoor Fan Motor Fault / Low Speed (BLDC)', summary: 'Low RPM, mechanical jam, or missing Hall/FG feedback signal.' },
+  'lg-ch21': { title: 'Compressor Overcurrent / IPM Fault (DC Peak)', summary: 'DC peak current or short detected on the Inverter power module.' },
+  'lg-ch32': { title: 'High Compressor Discharge Temperature', summary: 'Discharge pipe sensor exceeded limit (low charge, dirty condenser, or overheating).' },
+  'lg-ch38': { title: 'Low Refrigerant / Possible Leak', summary: 'Insufficient temperature difference between indoor coil and room air in cooling mode.' },
+  'lg-ch67': { title: 'Outdoor Fan Motor Locked / Stopped', summary: 'Abnormal rotation or missing tachometer feedback from the condenser fan motor.' },
+
+  'sam-e101': { title: 'Indoor / Outdoor Communication Failure', summary: 'Indoor unit receives no response from outdoor board after timeout.' },
+  'sam-e121': { title: 'Indoor Room Temp Sensor Fault', summary: 'Open or short circuit detected on the indoor air thermistor.' },
+  'sam-e122': { title: 'Indoor Evaporator-In Sensor Fault', summary: 'Abnormal reading or unplugged sensor on the indoor coil.' },
+  'sam-e154': { title: 'Indoor Fan Rotation Fault', summary: 'Fan speed out of range or faulty Hall speed sensor.' },
+  'sam-e422': { title: 'Refrigerant Blockage or Closed Valve', summary: 'Blocked refrigerant flow detected (closed service valve, kink, or restriction).' },
+  'sam-e464': { title: 'IPM Over Current Protection', summary: 'Instantaneous overcurrent trip on the IPM power output stage.' },
+  'sam-e554': { title: 'Refrigerant Gas Leak Detected', summary: 'Prolonged drop in refrigerant charge detected by coil sensors.' },
+
+  'dai-a1': { title: 'Indoor PCB / EEPROM Fault', summary: 'Memory error or internal failure on the indoor control board.' },
+  'dai-a3': { title: 'Drain Level / Condensate Pump Fault', summary: 'Open float switch or full drain pan preventing safe operation.' },
+  'dai-a6': { title: 'Indoor Fan Motor Overload / Lock', summary: 'Excessive current or mechanical jam on the indoor blower motor.' },
+  'dai-e5': { title: 'Inverter Compressor Overload (OL / Lock)', summary: 'Thermal overload or locked rotor on the Inverter compressor.' },
+  'dai-f3': { title: 'High Discharge Pipe Temperature', summary: 'Discharge line exceeded maximum safe operating temperature.' },
+  'dai-u0': { title: 'Low Refrigerant Charge / Low Pressure', summary: 'Drop in suction pressure or insufficient refrigerant in the circuit.' },
+  'dai-u4': { title: 'Communication Loss Between Indoor & Outdoor', summary: 'Serial transmission fault on the interconnecting signal wires.' },
+  'dai-l5': { title: 'Instantaneous Inverter Output Overcurrent', summary: 'Sudden overload or short on the Inverter power module.' },
+
+  'car-e0': { title: 'Indoor PCB EEPROM Parameter Error', summary: 'Corrupted or mismatched internal data in EEPROM memory.' },
+  'car-e1': { title: 'Indoor / Outdoor Communication Error', summary: 'No valid signal between indoor and outdoor units.' },
+  'car-e3': { title: 'Indoor Fan Speed Fault', summary: 'Missing or abnormally low speed feedback from the indoor blower motor.' },
+  'car-e4': { title: 'Indoor Room Temp Sensor Fault (T1)', summary: 'Open, shorted, or loose connector on the T1 thermistor.' },
+  'car-e5': { title: 'Indoor Evaporator Coil Sensor Fault (T2)', summary: 'Invalid reading from the T2 coil sensor.' },
+  'car-ec': { title: 'Low Refrigerant / Gas Leak', summary: 'Poor cooling efficiency indicates undercharge or refrigerant leak.' },
+  'car-p0': { title: 'IPM Power Module Protection', summary: 'Overheating, overvoltage, or overcurrent on the Inverter IPM module.' },
+
+  'mid-e0': { title: 'EEPROM Parameter Error', summary: 'Read/write failure on the indoor control board EEPROM.' },
+  'mid-e1': { title: 'Indoor / Outdoor Communication Error', summary: 'Lost serial link between indoor and outdoor PCBs.' },
+  'mid-e3': { title: 'Indoor Fan Speed Out of Range', summary: 'Abnormal rotation or missing pulses from the indoor fan motor.' },
+  'mid-e4': { title: 'Room Temp Sensor Open / Short (T1)', summary: 'T1 thermistor reading is out of valid limits.' },
+  'mid-e5': { title: 'Evaporator Coil Sensor Fault (T2)', summary: 'Missing or abnormal signal from T2 coil sensor.' },
+  'mid-ec': { title: 'Refrigerant Leak / Low Charge', summary: 'Drop in heat exchange efficiency detected during cooling.' },
+  'mid-p4': { title: 'Inverter Compressor Drive Error', summary: 'Electrical drive fault on the variable-speed compressor.' },
+  'mid-ee': { title: 'Drain Pan Water Level Alarm', summary: 'Overflow detected by the condensate float switch.' },
+
+  'gre-e1': { title: 'High Pressure Protection (HP)', summary: 'Excessive discharge pressure (dirty condenser, slow fan, or overcharge).' },
+  'gre-e2': { title: 'Evaporator Anti-Freeze Protection', summary: 'Indoor coil too cold with icing risk (dirty filter or low gas).' },
+  'gre-e3': { title: 'Low Pressure / Low Refrigerant', summary: 'Suction pressure dropped below the safety threshold.' },
+  'gre-e5': { title: 'Overcurrent / Low Voltage Protection', summary: 'Compressor current too high or unstable mains voltage.' },
+  'gre-e6': { title: 'Indoor / Outdoor Communication Error', summary: 'Break or interference on the signal wire between units.' },
+  'gre-f1': { title: 'Indoor Room Temp Sensor Fault', summary: 'Return air thermistor open, shorted, or disconnected.' },
+  'gre-h6': { title: 'No Indoor Fan Speed Feedback', summary: 'No FG pulse signal received from the indoor fan motor.' },
+
+  'mit-e6': { title: 'Indoor / Outdoor Serial Communication Error', summary: 'Lost serial data exchange on the interconnecting cable.' },
+  'mit-p8': { title: 'Abnormal Pipe Temperature', summary: 'Unusual temperature difference on the refrigerant line sensors.' },
+  'mit-u2': { title: 'High Compressor Discharge Temperature', summary: 'Overheating measured at compressor discharge.' },
+  'mit-u4': { title: 'Indoor / Outdoor Sensor Open or Short', summary: 'Fault on one of the system thermistors.' },
+  'mit-f5': { title: 'High Pressure Sensor / Switch Fault', summary: 'Out-of-range signal on the high-pressure safety device.' },
+
+  'tos-e04': { title: 'Serial Communication Loss (Int/Ext)', summary: 'Interrupted serial signal between the indoor and outdoor PCBs.' },
+  'tos-f04': { title: 'Discharge Temp Sensor Fault (TD)', summary: 'Open, shorted, or drifted TD sensor on the compressor.' },
+  'tos-l07': { title: 'Indoor Unit Group Addressing Error', summary: 'Address conflict or missing setup on the control line.' },
+  'tos-01': { title: 'Room Air Temp Sensor Fault (TA)', summary: 'Abnormal reading from the indoor TA thermistor.' },
+  'tos-04': { title: 'Drain / Condensate Pump Fault', summary: 'Float switch or drain pump malfunction in the indoor unit.' },
+
+  'pan-h11': { title: 'Indoor / Outdoor Communication Error', summary: 'Unable to establish communication between indoor and outdoor boards.' },
+  'pan-h14': { title: 'Indoor Air Temp Sensor Fault', summary: 'Room air thermistor open or shorted.' },
+  'pan-f11': { title: '4-Way Reversing Valve Fault', summary: 'Valve fails to switch properly between cooling and heating.' },
+  'pan-f90': { title: 'PFC Circuit Fault (Power Factor Correction)', summary: 'Protection triggered on the outdoor rectifier / PFC stage.' },
+  'pan-f91': { title: 'Refrigerant Cycle Fault / Low Gas', summary: 'Abnormal cooling performance indicating low charge.' },
+
+  'sha-e1': { title: 'Room Temp Sensor Fault', summary: 'Indoor air thermistor resistance out of range.' },
+  'sha-e2': { title: 'Evaporator Coil Sensor Fault', summary: 'Indoor coil sensor open or shorted.' },
+  'sha-e6': { title: 'Indoor / Outdoor Communication Loss', summary: 'Lost electrical or signal connection between units.' },
+  'sha-h6': { title: 'Indoor Fan Stopped / Lost Feedback', summary: 'Insufficient speed or faulty fan tachometer sensor.' },
+  'sha-f0': { title: 'Low Refrigerant / Poor Heat Exchange', summary: 'Low gas charge or restricted airflow detected.' },
+  'sha-p4': { title: 'Inverter Drive Module Protection (IPM)', summary: 'Electrical fault detected on the compressor power stage.' },
+
+  'fre-e0': { title: 'Indoor PCB EEPROM Error', summary: 'Internal memory parameter fault on the control board.' },
+  'fre-e1': { title: 'Indoor / Outdoor Communication Error', summary: 'No response received from the outdoor unit.' },
+  'fre-e3': { title: 'Indoor Fan Speed Fault', summary: 'Blower motor stalled or missing speed feedback.' },
+  'fre-e4': { title: 'Room Temp Sensor Fault', summary: 'Open or short circuit on the indoor air sensor.' },
+  'fre-e5': { title: 'Evaporator Coil Sensor Fault', summary: 'Indoor coil thermistor reading out of range.' },
+  'fre-ec': { title: 'Low Refrigerant / Leak', summary: 'Drop in refrigerant charge detected by the controller.' },
+
+  'uni-e1': { title: 'Room Temp Sensor Fault', summary: 'Open or drifted return air thermistor.' },
+  'uni-e2': { title: 'Evaporator Coil Sensor Fault', summary: 'Signal out of range on the indoor coil sensor.' },
+  'uni-e3': { title: 'Low Gas / Evaporator Freeze Protection', summary: 'Risk of indoor coil freezing or low refrigerant charge.' },
+  'uni-e4': { title: 'Indoor Fan Fault', summary: 'Irregular rotation or complete stop of the blower wheel.' },
+  'uni-e5': { title: 'Indoor / Outdoor Communication Error', summary: 'Link failure between indoor board and outdoor unit.' },
+  'uni-p0': { title: 'Compressor Power Module Protection (IPM)', summary: 'Overcurrent or thermal fault on the Inverter module.' },
+};
+
 const DEFAULT_SAFETY_FR = 'Couper l’alimentation électrique avant toute intervention interne et attendre la décharge des condensateurs (au moins 5 minutes).';
+const DEFAULT_SAFETY_EN = 'Disconnect power before servicing internal components and wait at least 5 minutes for capacitors to discharge.';
 
 const CATEGORY_COMMON_PART_FR: Record<string, string> = {
   sensors: 'Sonde NTC / faisceau connecteur',
@@ -115,6 +208,17 @@ const CATEGORY_COMMON_PART_FR: Record<string, string> = {
   electrical: 'Protection surtension / alimentation secteur',
   pcb: 'Carte électronique (PCB) / mémoire EEPROM',
   drain: 'Tuyau condensats / flotteur / pompe de relevage',
+};
+
+const CATEGORY_COMMON_PART_EN: Record<string, string> = {
+  sensors: 'NTC sensor / connector harness',
+  communication: 'Shielded signal cable / PCB',
+  refrigerant: 'Leak check / valve / exact weight charge',
+  compressor: 'Compressor / capacitor / IPM module',
+  fan: 'Fan motor / Hall sensor / capacitor',
+  electrical: 'Surge protector / mains power supply',
+  pcb: 'Control board (PCB) / EEPROM',
+  drain: 'Drain hose / float switch / drain pump',
 };
 
 const CATEGORY_STEPS_FR: Record<string, string[]> = {
@@ -130,7 +234,7 @@ const CATEGORY_STEPS_FR: Record<string, string[]> = {
   ],
   refrigerant: [
     'Inspecter les filtres, la propreté des échangeurs et la vitesse des ventilateurs.',
-    'Brancher le manifold et relever la pression d’aspiration comparée au tableau P-T du gaz.',
+    'Brancher le manifold et relever la pression d’aspiration (en bar) comparée au tableau P-T du gaz.',
     'Rechercher toute fuite (traces d’huile, test à l’azote), réparer, tirer au vide puis recharger au poids exact.',
   ],
   compressor: [
@@ -157,6 +261,49 @@ const CATEGORY_STEPS_FR: Record<string, string[]> = {
     'Couper l’alimentation et vérifier le niveau d’eau dans le bac à condensats.',
     'Nettoyer le tuyau d’évacuation et contrôler la pente régulière vers l’extérieur.',
     'Tester la continuité du contact flotteur et le fonctionnement de la pompe de relevage.',
+  ],
+};
+
+const CATEGORY_STEPS_EN: Record<string, string[]> = {
+  sensors: [
+    'Disconnect power and inspect the sensor plug for corrosion or loose pins.',
+    'Unplug the thermistor and measure resistance at 25 °C (10 kΩ / 5 kΩ / 15 kΩ per model).',
+    'Compare against the NTC table in Tools and replace the sensor if drift exceeds ±15%.',
+  ],
+  communication: [
+    'Verify 220–240 V AC mains supply at both indoor and outdoor terminal blocks.',
+    'Check tightness, continuity, and polarity of the signal wire (S / Signal).',
+    'Measure pulsing DC voltage between N and S; if absent, inspect indoor/outdoor PCBs.',
+  ],
+  refrigerant: [
+    'Check air filters, coil cleanliness, and fan speeds first.',
+    'Connect the manifold gauge and compare suction pressure (bar) with the P-T chart.',
+    'Check for leaks (oil stains, nitrogen pressure test), repair, evacuate, and charge by weight.',
+  ],
+  compressor: [
+    'Measure supply voltage under load and verify the outdoor condenser coil is clean.',
+    'Check compressor winding balance (U-V-W or C-R-S) and insulation resistance to ground.',
+    'Measure running amps with a clamp meter and inspect the IPM module / capacitor.',
+  ],
+  fan: [
+    'Turn off power and spin the fan wheel manually to check for mechanical binding.',
+    'Inspect the motor connector, capacitor (AC motor), and supply voltage.',
+    'Check continuity and Hall/FG speed feedback signal to the PCB.',
+  ],
+  electrical: [
+    'Measure line-to-neutral voltage (205–245 V AC) and verify proper grounding.',
+    'Inspect the breaker, terminal blocks, and any signs of overheating.',
+    'Check protection components (fuse, MOV varistor) on the control board.',
+  ],
+  pcb: [
+    'Turn off main power for 5 minutes, then restore power to reset the controller.',
+    'Inspect the PCB for swollen capacitors, cracked solder joints, blown fuses, or burnt relays.',
+    'Verify regulated DC rails (+5 V / +12 V DC) before replacing the board.',
+  ],
+  drain: [
+    'Disconnect power and check the water level inside the drain pan.',
+    'Flush the drain hose and confirm continuous downward slope.',
+    'Test float switch continuity and condensate pump operation.',
   ],
 };
 
@@ -203,8 +350,65 @@ const CATEGORY_CAUSES_FR: Record<string, string[]> = {
   ],
 };
 
+const CATEGORY_CAUSES_EN: Record<string, string[]> = {
+  sensors: [
+    'Corroded, loose, or broken sensor wire/connector.',
+    'Drifted or failed NTC thermistor.',
+    'Faulty sensor input circuit on the control board.',
+  ],
+  communication: [
+    'Open, corroded, reversed, or loose signal wire (S).',
+    'Electrical noise or non-shielded splice on interconnecting cable.',
+    'Faulty optocoupler or low-voltage supply on the PCB.',
+  ],
+  refrigerant: [
+    'Leak at flare fitting, Schrader valve, or coil.',
+    'Dirty coil, low airflow, or capillary restriction.',
+    'Shifted coil sensor or partially closed service valve.',
+  ],
+  compressor: [
+    'Dirty condenser or stopped outdoor fan causing overheating.',
+    'Weak run capacitor (On/Off) or failed IPM module (Inverter).',
+    'Locked rotor or winding insulation breakdown.',
+  ],
+  fan: [
+    'Mechanical obstruction, worn bearing, or clogged wheel.',
+    'Weak fan capacitor (AC motor).',
+    'BLDC motor, Hall sensor, or PCB TRIAC/relay failure.',
+  ],
+  electrical: [
+    'Overvoltage or undervoltage on the mains supply.',
+    'Loose breaker connection or undersized power cable.',
+    'Damaged MOV, fuse, or rectifier bridge.',
+  ],
+  pcb: [
+    'EEPROM data corruption after a power surge or outage.',
+    'Moisture, corrosion, or heat damage on board traces.',
+    'Failed SMPS power supply or relay.',
+  ],
+  drain: [
+    'Drain line clogged by debris or biofilm.',
+    'Improper slope or kinked drain hose.',
+    'Stuck float switch or failed drain pump.',
+  ],
+};
+
 export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): ErrorCode {
   if (lang === 'ar' || code.isCustom) return code;
+  if (lang === 'en') {
+    const ov = ERROR_CODES_EN[code.id];
+    if (!ov) return code;
+    return {
+      ...code,
+      title: ov.title,
+      summary: ov.summary,
+      causes: ov.causes ?? CATEGORY_CAUSES_EN[code.category] ?? code.causes,
+      checkSteps: ov.checkSteps ?? CATEGORY_STEPS_EN[code.category] ?? code.checkSteps,
+      safetyNote: ov.safetyNote ?? DEFAULT_SAFETY_EN,
+      commonPart: ov.commonPart ?? CATEGORY_COMMON_PART_EN[code.category] ?? code.commonPart,
+      ledBlink: ov.ledBlink ?? (code.ledBlink ? code.ledBlink.replace(/ومضات|ومضة/g, 'blinks') : undefined),
+    };
+  }
   const ov = ERROR_CODES_FR[code.id];
   if (!ov) return code;
 

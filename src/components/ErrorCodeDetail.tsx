@@ -11,12 +11,11 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { Brand, ErrorCode } from '../types';
-import { BRAND_MAP, CATEGORY_MAP, SEVERITY_META } from '../data/brands';
+import { BRAND_MAP, CATEGORY_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   getBrandDisplayName,
   getCategoryLabel,
-  getSeverityLabel,
   translateUnitType,
 } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
@@ -52,42 +51,51 @@ export function ErrorCodeDetail({
   isModal = false,
   canLogJob = true,
 }: ErrorCodeDetailProps) {
-  const { lang, isFr } = useLanguage();
+  const { lang, dir, t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
   const code = getLocalizedErrorCode(errorCode, lang);
   const brand = brandMap[code.brandId];
   const category = CATEGORY_MAP[code.category];
-  const severity = SEVERITY_META[code.severity];
   const brandLabel = getBrandDisplayName(brand, lang, code.brandId);
   const seriesLabel = code.series?.trim() || '';
   const categoryLabel = getCategoryLabel(category, lang, code.category);
-  const severityLabel = getSeverityLabel(code.severity, lang);
 
   const completedCount = checkedSteps.length;
   const totalSteps = code.checkSteps.length;
   const progressPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
 
   const handleCopySummary = () => {
-    const text = isFr
-      ? [
-          `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] Code erreur : ${code.code}`,
-          `Titre : ${code.title}`,
-          `Catégorie : ${categoryLabel} · Gravité : ${severityLabel}`,
-          `Description : ${code.summary}`,
-          `Étapes de contrôle :`,
-          ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
-          `Sécurité : ${code.safetyNote}`,
-        ].join('\n')
-      : [
-          `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] كود العطل: ${code.code}`,
-          `العنوان: ${code.title}`,
-          `التصنيف: ${categoryLabel} · الخطورة: ${severityLabel}`,
-          `الشرح: ${code.summary}`,
-          `أهم خطوات الفحص:`,
-          ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
-          `تنبيه سلامة: ${code.safetyNote}`,
-        ].join('\n');
+    const text =
+      lang === 'fr'
+        ? [
+            `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] Code erreur : ${code.code}`,
+            `Titre : ${code.title}`,
+            `Catégorie : ${categoryLabel}`,
+            `Description : ${code.summary}`,
+            `Étapes de contrôle :`,
+            ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
+            `Sécurité : ${code.safetyNote}`,
+          ].join('\n')
+        : lang === 'en'
+        ? [
+            `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] Error code: ${code.code}`,
+            `Title: ${code.title}`,
+            `Category: ${categoryLabel}`,
+            `Summary: ${code.summary}`,
+            `Check steps:`,
+            ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
+            `Safety: ${code.safetyNote}`,
+          ].join('\n')
+        : [
+            `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] كود العطل: ${code.code}`,
+            `العنوان: ${code.title}`,
+            `التصنيف: ${categoryLabel}`,
+            `الشرح: ${code.summary}`,
+            `أهم خطوات الفحص:`,
+            ...code.checkSteps.map((s, i) => `${i + 1}. ${s}`),
+            `تنبيه سلامة: ${code.safetyNote}`,
+          ].join('\n');
 
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
@@ -100,12 +108,11 @@ export function ErrorCodeDetail({
       className={`flex h-full flex-col bg-white dark:bg-[#0f1724] ${
         isModal
           ? 'rounded-none border-0 border-slate-200 dark:border-slate-800 sm:rounded-2xl sm:border'
-          : isFr
+          : dir === 'ltr'
           ? 'border-l border-slate-200 dark:border-slate-800'
           : 'border-r border-slate-200 dark:border-slate-800'
       }`}
     >
-      {/* Mobile Sheet Handle */}
       {isModal && (
         <div className="pt-safe flex justify-center pt-2 sm:hidden" aria-hidden="true">
           <span className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
@@ -118,24 +125,20 @@ export function ErrorCodeDetail({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
-                {isFr
-                  ? brandLabel
-                  : `${brand?.nameAr ?? code.brandId}${brand?.nameEn ? ` (${brand.nameEn})` : ''}`}
+                {lang === 'ar'
+                  ? `${brand?.nameAr ?? code.brandId}${brand?.nameEn ? ` (${brand.nameEn})` : ''}`
+                  : brandLabel}
               </span>
               {seriesLabel && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="font-semibold text-[#0b63ce] dark:text-blue-400">
-                    {isFr ? `Série : ${seriesLabel}` : `السلسلة: ${seriesLabel}`}
+                    {t(`السلسلة: ${seriesLabel}`, `Série : ${seriesLabel}`, `Series: ${seriesLabel}`)}
                   </span>
                 </>
               )}
               <span aria-hidden="true">·</span>
               <span>{categoryLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span className={`font-semibold ${severity.textClass}`}>
-                {isFr ? `Gravité : ${severityLabel}` : `درجة الخطورة: ${severityLabel}`}
-              </span>
             </div>
 
             <div className="mt-2 flex items-baseline gap-3">
@@ -149,14 +152,14 @@ export function ErrorCodeDetail({
 
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               <span>
-                {isFr ? 'Types : ' : 'الأنواع: '}
-                {code.unitTypes.map((t) => translateUnitType(t, lang)).join(isFr ? ', ' : '، ')}
+                {t('الأنواع: ', 'Types : ', 'Types: ')}
+                {code.unitTypes.map((u) => translateUnitType(u, lang)).join(lang === 'ar' ? '، ' : ', ')}
               </span>
               {code.ledBlink && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {isFr ? 'Clignotement : ' : 'الوميض: '}
+                    {t('الوميض: ', 'Clignotement : ', 'Blink: ')}
                     {code.ledBlink}
                   </span>
                 </>
@@ -169,7 +172,7 @@ export function ErrorCodeDetail({
               type="button"
               onClick={onClose}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-              aria-label={isFr ? 'Fermer les détails' : 'إغلاق التفاصيل'}
+              aria-label={t('إغلاق التفاصيل', 'Fermer les détails', 'Close details')}
             >
               <X className="h-5 w-5" />
             </button>
@@ -185,7 +188,7 @@ export function ErrorCodeDetail({
               className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
             >
               <ClipboardPlus className="h-4 w-4" />
-              {isFr ? 'Consigner' : 'تسجيل في السجل'}
+              {t('تسجيل في السجل', 'Consigner', 'Log job')}
             </button>
           )}
 
@@ -199,7 +202,7 @@ export function ErrorCodeDetail({
             }`}
           >
             <Bookmark className="h-3.5 w-3.5" fill={isBookmarked ? 'currentColor' : 'none'} />
-            {isBookmarked ? (isFr ? 'Enregistré' : 'محفوظ') : isFr ? 'Favori' : 'حفظ'}
+            {isBookmarked ? t('محفوظ', 'Enregistré', 'Saved') : t('حفظ', 'Favori', 'Save')}
           </button>
 
           <button
@@ -212,7 +215,7 @@ export function ErrorCodeDetail({
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
-            {copied ? (isFr ? 'Copié' : 'تم النسخ') : isFr ? 'Copier' : 'نسخ'}
+            {copied ? t('تم النسخ', 'Copié', 'Copied') : t('نسخ', 'Copier', 'Copy')}
           </button>
 
           <button
@@ -221,7 +224,7 @@ export function ErrorCodeDetail({
             className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Printer className="h-3.5 w-3.5" />
-            {isFr ? 'Imprimer' : 'طباعة'}
+            {t('طباعة', 'Imprimer', 'Print')}
           </button>
         </div>
       </div>
@@ -234,36 +237,33 @@ export function ErrorCodeDetail({
           </p>
         </section>
 
-        <section
-          className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-xs leading-relaxed ${severity.surfaceClass} ${severity.borderClass}`}
-        >
-          <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${severity.textClass}`} />
+        <section className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs leading-relaxed dark:border-amber-900/60 dark:bg-amber-950/30">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
           <div>
-            <span className={`font-semibold ${severity.textClass}`}>
-              {isFr ? 'Sécurité : ' : 'تنبيه سلامة: '}
+            <span className="font-semibold text-amber-800 dark:text-amber-300">
+              {t('تنبيه سلامة: ', 'Sécurité : ', 'Safety: ')}
             </span>
             <span className="text-slate-700 dark:text-slate-200">{code.safetyNote}</span>
           </div>
         </section>
 
-        {/* Reference Measurements Table */}
         {code.measurements.length > 0 && (
           <section>
             <h3 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isFr ? 'Mesures de référence' : 'القياسات المرجعية المطلوبة'}
+              {t('القياسات المرجعية المطلوبة', 'Mesures de référence', 'Reference measurements')}
             </h3>
             <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
               <table className="w-full text-start text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400">
                   <tr>
                     <th className="px-3.5 py-2.5 font-semibold">
-                      {isFr ? 'Point de mesure' : 'نقطة القياس'}
+                      {t('نقطة القياس', 'Point de mesure', 'Test point')}
                     </th>
                     <th className="px-3.5 py-2.5 font-semibold">
-                      {isFr ? 'Valeur normale' : 'القيمة الطبيعية'}
+                      {t('القيمة الطبيعية', 'Valeur normale', 'Normal value')}
                     </th>
                     <th className="px-3.5 py-2.5 font-semibold">
-                      {isFr ? 'Appareil' : 'الأداة'}
+                      {t('الأداة', 'Appareil', 'Tool')}
                     </th>
                   </tr>
                 </thead>
@@ -275,7 +275,7 @@ export function ErrorCodeDetail({
                       </td>
                       <td
                         className={`code-ltr px-3.5 py-2.5 font-semibold text-[#0b63ce] dark:text-blue-400 ${
-                          isFr ? 'text-left' : 'text-right'
+                          dir === 'ltr' ? 'text-left' : 'text-right'
                         }`}
                       >
                         {m.expectedValue}
@@ -291,12 +291,9 @@ export function ErrorCodeDetail({
           </section>
         )}
 
-        {/* Probable Causes */}
         <section>
           <h3 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
-            {isFr
-              ? 'Causes probables (par ordre de fréquence)'
-              : 'الأسباب المحتملة (مرتبة حسب الشيوع)'}
+            {t('الأسباب المحتملة', 'Causes probables', 'Probable causes')}
           </h3>
           <ol className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
             {code.causes.map((cause, idx) => (
@@ -313,11 +310,10 @@ export function ErrorCodeDetail({
           </ol>
         </section>
 
-        {/* Interactive Checklist */}
         <section>
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isFr ? 'Check-list de diagnostic terrain' : 'قائمة خطوات الفحص الميداني'}
+              {t('خطوات الفحص الميداني', 'Check-list de diagnostic', 'Field diagnostic checklist')}
             </h3>
             <div className="flex items-center gap-3">
               <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
@@ -330,7 +326,7 @@ export function ErrorCodeDetail({
                   className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  {isFr ? 'Réinitialiser' : 'تصفير'}
+                  {t('تصفير', 'Réinitialiser', 'Reset')}
                 </button>
               )}
             </div>
@@ -339,7 +335,7 @@ export function ErrorCodeDetail({
           <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div
               className={`h-full bg-[#0b63ce] transition-transform duration-200 ease-out dark:bg-blue-500 ${
-                isFr ? 'origin-left' : 'origin-right'
+                dir === 'ltr' ? 'origin-left' : 'origin-right'
               }`}
               style={{ transform: `scaleX(${progressPct / 100})` }}
             />
@@ -370,35 +366,33 @@ export function ErrorCodeDetail({
           </div>
         </section>
 
-        {/* Common replacement part */}
         <section className="flex items-center justify-between gap-3 border-t border-slate-200 pt-4 text-xs dark:border-slate-800">
           <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
             <Wrench className="h-3.5 w-3.5" />
-            {isFr ? 'Pièce / intervention courante :' : 'القطعة / الإجراء الأكثر شيوعاً:'}
+            {t('القطعة الشائعة:', 'Pièce courante :', 'Common part:')}
           </span>
           <span className="font-semibold text-slate-900 dark:text-slate-100">
             {code.commonPart}
           </span>
         </section>
 
-        {/* Personal Note */}
         <section className="no-print border-t border-slate-200 pt-4 dark:border-slate-800">
           <label
             htmlFor={`note-${code.id}`}
             className="mb-2 block text-sm font-bold text-slate-900 dark:text-slate-100"
           >
-            {isFr ? 'Mes notes terrain sur ce code' : 'ملاحظاتي الميدانية على هذا الكود'}
+            {t('ملاحظاتي الميدانية على هذا الكود', 'Mes notes terrain sur ce code', 'My field notes for this code')}
           </label>
           <textarea
             id={`note-${code.id}`}
             rows={3}
             value={note}
             onChange={(e) => onSaveNote(code.id, e.target.value)}
-            placeholder={
-              isFr
-                ? 'Notez vos observations ou retours d’expérience (sauvegarde automatique)...'
-                : 'اكتب ملاحظتك الفنية أو خبرتك السابقة مع هذا العطل (تُحفظ تلقائياً)...'
-            }
+            placeholder={t(
+              'اكتب ملاحظتك الفنية أو خبرتك السابقة مع هذا العطل (تُحفظ تلقائياً)...',
+              'Notez vos observations ou retours d’expérience (sauvegarde automatique)...',
+              'Write your observations or field notes (auto-saved)...'
+            )}
             className="w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-900"
           />
         </section>

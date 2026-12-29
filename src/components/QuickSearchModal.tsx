@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Brand, ErrorCode } from '../types';
-import { BRAND_MAP, CATEGORY_MAP, SEVERITY_META } from '../data/brands';
+import { BRAND_MAP, CATEGORY_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
-import { getBrandDisplayName, getCategoryLabel, getSeverityLabel } from '../data/translations';
+import { getBrandDisplayName, getCategoryLabel } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
 
 interface QuickSearchModalProps {
@@ -21,7 +21,7 @@ export function QuickSearchModal({
   brandMap = BRAND_MAP,
   onSelectCode,
 }: QuickSearchModalProps) {
-  const { lang, isFr } = useLanguage();
+  const { lang, t } = useLanguage();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -71,7 +71,7 @@ export function QuickSearchModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={isFr ? 'Recherche rapide des codes erreur' : 'بحث سريع في أكواد الأعطال'}
+      aria-label={t('بحث سريع في أكواد الأعطال', 'Recherche rapide des codes erreur', 'Quick error code search')}
     >
       <div
         className="w-full max-w-2xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0f1724]"
@@ -84,18 +84,18 @@ export function QuickSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              isFr
-                ? 'Saisir un code (CH05, E1, U4), une marque ou une panne...'
-                : 'اكتب كود العطل (مثل CH05، E1، U4) أو الماركة أو اسم القطعة...'
-            }
+            placeholder={t(
+              'اكتب كود العطل (مثل CH05، E1، U4) أو الماركة أو اسم القطعة...',
+              'Saisir un code (CH05, E1, U4), une marque ou une panne...',
+              'Type a code (CH05, E1, U4), brand or fault...'
+            )}
             className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <button
             type="button"
             onClick={onClose}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            aria-label={isFr ? 'Fermer la recherche' : 'إغلاق البحث'}
+            aria-label={t('إغلاق البحث', 'Fermer la recherche', 'Close search')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -104,24 +104,16 @@ export function QuickSearchModal({
         <div className="max-h-[60vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
           {results.length === 0 ? (
             <div className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-              {isFr ? (
-                <>
-                  Aucun résultat pour « {query} ». Essayez{' '}
-                  <span className="code-ltr font-semibold">E1</span> ou{' '}
-                  <span className="code-ltr font-semibold">CH05</span>.
-                </>
-              ) : (
-                <>
-                  لا توجد نتائج مطابقة للبحث «{query}». جرّب كوداً مثل{' '}
-                  <span className="code-ltr font-semibold">E1</span> أو{' '}
-                  <span className="code-ltr font-semibold">CH05</span> أو اسم الماركة.
-                </>
+              {t(
+                `لا توجد نتائج مطابقة للبحث «${query}». جرّب كوداً مثل E1 أو CH05.`,
+                `Aucun résultat pour « ${query} ». Essayez E1 ou CH05.`,
+                `No results for "${query}". Try E1 or CH05.`
               )}
             </div>
           ) : (
             results.map(({ raw, loc }) => {
               const brand = brandMap[raw.brandId];
-              const sev = SEVERITY_META[raw.severity];
+              const category = CATEGORY_MAP[raw.category];
               return (
                 <button
                   key={raw.id}
@@ -140,7 +132,7 @@ export function QuickSearchModal({
                       <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {loc.title}
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                         <span>{getBrandDisplayName(brand, lang, raw.brandId)}</span>
                         {raw.series && (
                           <>
@@ -149,12 +141,12 @@ export function QuickSearchModal({
                           </>
                         )}
                         <span aria-hidden="true">·</span>
-                        <span className={sev.textClass}>{getSeverityLabel(raw.severity, lang)}</span>
+                        <span>{getCategoryLabel(category, lang, raw.category)}</span>
                       </div>
                     </div>
                   </div>
                   <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">
-                    {isFr ? 'Voir' : 'عرض'}
+                    {t('عرض', 'Voir', 'View')}
                   </span>
                 </button>
               );

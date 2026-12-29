@@ -86,6 +86,34 @@
           "type": "string",
           "maxLength": 400
         },
+        "appName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "heroImageUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "pressureUnit": {
+          "type": "string",
+          "enum": ["bar", "psi"]
+        },
+        "tempUnit": {
+          "type": "string",
+          "enum": ["C", "F"]
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 128

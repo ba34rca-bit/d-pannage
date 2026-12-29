@@ -95,6 +95,13 @@ export interface PublicSettings {
   allowRegistration: boolean;
   maintenanceMode: boolean;
   announcement: string;
+  appName?: string;
+  tagline?: string;
+  websiteUrl?: string;
+  logoUrl?: string;
+  heroImageUrl?: string;
+  pressureUnit?: 'bar' | 'psi';
+  tempUnit?: 'C' | 'F';
   updatedBy?: string;
   updatedAt?: unknown;
 }
