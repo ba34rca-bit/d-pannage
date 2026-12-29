@@ -163,6 +163,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series',
+          'logoUrl', 'seriesLogos',
           'isOverride', 'isDeleted',
           'createdBy', 'createdAt', 'updatedAt'
         ])
@@ -173,6 +174,8 @@ service cloud.firestore {
         && data.series is list
         && data.series.size() <= 30
         && (data.series.size() == 0 || (data.series[0] is string && data.series[0].size() >= 1 && data.series[0].size() <= 60))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000 && data.logoUrl.matches('^$|^/$|^/[^/].*|^https?://.+')))
+        && (!('seriesLogos' in data) || (data.seriesLogos is map && data.seriesLogos.size() <= 30))
         && (!('isOverride' in data) || data.isOverride is bool)
         && (!('isDeleted' in data) || data.isDeleted is bool)
         && isValidId(data.createdBy)
@@ -328,6 +331,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series',
+          'logoUrl', 'seriesLogos',
           'isOverride', 'isDeleted', 'updatedAt'
         ]);
 

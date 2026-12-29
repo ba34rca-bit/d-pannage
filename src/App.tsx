@@ -79,7 +79,7 @@ import { CodeEditorModal, type CodeEditorPayload } from './components/CodeEditor
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
-import { BrandBrowserBar, getBrandInitials } from './components/BrandBrowserBar';
+import { BrandBrowserBar, BrandLogo, SeriesLogo } from './components/BrandBrowserBar';
 import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowserView';
 import { useLanguage } from './contexts/LanguageContext';
 import {
@@ -93,6 +93,10 @@ import {
   getLogoInitial,
   getSafeHeroImageUrl,
   getSafeLogoUrl,
+  getSafeSeriesLogoUrl,
+  isSafeMediaUrl,
+  normalizeSeriesKey,
+  sanitizeSeriesLogos,
 } from './utils/branding';
 
 const DEFAULT_SETTINGS: PublicSettings = {
@@ -218,6 +222,8 @@ export default function App() {
           origin: override.origin ?? b.origin,
           codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
           series: override.series ?? b.series ?? [],
+          logoUrl: override.logoUrl ?? b.logoUrl,
+          seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
           isCustom: false,
           isOverride: true,
           isDeleted: true,
@@ -230,6 +236,8 @@ export default function App() {
           origin: override.origin ?? b.origin,
           codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
           series: override.series ?? [],
+          logoUrl: override.logoUrl ?? b.logoUrl,
+          seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
           isCustom: false,
           isOverride: true,
           isDeleted: false,
@@ -528,6 +536,8 @@ export default function App() {
             series: Array.isArray(data.series)
               ? data.series.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
               : [],
+            logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl : undefined,
+            seriesLogos: sanitizeSeriesLogos(data.seriesLogos),
             isCustom: data.isOverride ? false : true,
             isOverride: Boolean(data.isOverride),
             isDeleted: Boolean(data.isDeleted),
@@ -916,6 +926,8 @@ export default function App() {
     origin: string;
     codeFormatHint: string;
     series: string[];
+    logoUrl?: string;
+    seriesLogos?: Record<string, string>;
   }): Promise<string | void> => {
     if (!profile) return;
     const rawSlug = (payload.id || payload.nameEn || payload.nameAr)
@@ -935,6 +947,9 @@ export default function App() {
       .map((s) => s.trim().slice(0, 60))
       .filter(Boolean)
       .slice(0, 30);
+    const rawLogo = (payload.logoUrl ?? '').trim().slice(0, 1000);
+    const cleanLogoUrl = rawLogo && isSafeMediaUrl(rawLogo) ? rawLogo : '';
+    const cleanSeriesLogos = sanitizeSeriesLogos(payload.seriesLogos);
 
     try {
       const existingSnap = await getDoc(docRef);
@@ -946,6 +961,8 @@ export default function App() {
           origin: payload.origin.slice(0, 60),
           codeFormatHint: payload.codeFormatHint.slice(0, 100),
           series: cleanSeries,
+          logoUrl: cleanLogoUrl,
+          seriesLogos: cleanSeriesLogos,
           isOverride,
           isDeleted: false,
           updatedAt: serverTimestamp(),
@@ -957,6 +974,8 @@ export default function App() {
           origin: payload.origin.slice(0, 60),
           codeFormatHint: payload.codeFormatHint.slice(0, 100),
           series: cleanSeries,
+          logoUrl: cleanLogoUrl,
+          seriesLogos: cleanSeriesLogos,
           isOverride,
           isDeleted: false,
           createdBy: profile.uid,
@@ -979,12 +998,15 @@ export default function App() {
         await deleteDoc(docRef);
       } else {
         const existingSnap = await getDoc(docRef);
+        const rawLogo = (brand.logoUrl ?? '').trim().slice(0, 1000);
         const baseFields = {
           nameAr: (brand.nameAr || brand.id).slice(0, 60),
           nameEn: (brand.nameEn || brand.id).slice(0, 60),
           origin: (brand.origin ?? '').slice(0, 60),
           codeFormatHint: (brand.codeFormatHint ?? '').slice(0, 100),
           series: (brand.series ?? []).map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 30),
+          logoUrl: rawLogo && isSafeMediaUrl(rawLogo) ? rawLogo : '',
+          seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
           isOverride: true,
           isDeleted: true,
         };
@@ -1034,6 +1056,8 @@ export default function App() {
       origin: brand.origin ?? '',
       codeFormatHint: brand.codeFormatHint ?? '',
       series: [...current, clean],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
     });
   };
 
@@ -1041,6 +1065,8 @@ export default function App() {
     const next = (brand.series ?? []).filter(
       (s) => s.trim().toLowerCase() !== seriesName.trim().toLowerCase()
     );
+    const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
+    delete nextLogos[normalizeSeriesKey(seriesName)];
     await handleSaveBrand({
       id: brand.id,
       nameAr: brand.nameAr,
@@ -1048,6 +1074,42 @@ export default function App() {
       origin: brand.origin ?? '',
       codeFormatHint: brand.codeFormatHint ?? '',
       series: next,
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: nextLogos,
+    });
+  };
+
+  const handleUpdateBrandLogo = async (brand: Brand, logoUrl: string) => {
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: brand.series ?? [],
+      logoUrl,
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+    });
+  };
+
+  const handleUpdateSeriesLogo = async (brand: Brand, seriesName: string, logoUrl: string) => {
+    const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
+    const key = normalizeSeriesKey(seriesName);
+    const trimmed = logoUrl.trim().slice(0, 1000);
+    if (trimmed && isSafeMediaUrl(trimmed)) {
+      nextLogos[key] = trimmed;
+    } else {
+      delete nextLogos[key];
+    }
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: nextLogos,
     });
   };
 
@@ -1895,6 +1957,8 @@ export default function App() {
                 onAddSeries={handleQuickAddSeries}
                 onRemoveSeries={handleQuickRemoveSeries}
                 onDeleteBrand={handleDeleteAnyBrand}
+                onUpdateBrandLogo={handleUpdateBrandLogo}
+                onUpdateSeriesLogo={handleUpdateSeriesLogo}
               />
             </div>
           )}
@@ -1958,9 +2022,13 @@ export default function App() {
 
                     {activeBrand ? (
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                        <span className="code-ltr flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-xs font-extrabold text-white">
-                          {getBrandInitials(activeBrand)}
-                        </span>
+                        {seriesFilter !== 'all' &&
+                        seriesFilter !== GENERAL_SERIES_KEY &&
+                        getSafeSeriesLogoUrl(activeBrand, seriesFilter) ? (
+                          <SeriesLogo brand={activeBrand} seriesName={seriesFilter} size="md" />
+                        ) : (
+                          <BrandLogo brand={activeBrand} size="md" variant="primary" />
+                        )}
                         <div className="min-w-0 flex-1">
                           <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
                             {seriesFilter === GENERAL_SERIES_KEY

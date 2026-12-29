@@ -43,8 +43,12 @@ import {
   DEFAULT_APP_TAGLINE,
   DEFAULT_WEBSITE_HOST,
   PRESET_BANNER_IMAGES,
+  getSafeSeriesLogoUrl,
   isSafeMediaUrl,
+  normalizeSeriesKey,
+  sanitizeSeriesLogos,
 } from '../utils/branding';
+import { BrandLogo, SeriesLogo } from './BrandBrowserBar';
 
 export interface CustomCodePayload {
   code: string;
@@ -86,6 +90,8 @@ interface AdminPanelProps {
     origin: string;
     codeFormatHint: string;
     series: string[];
+    logoUrl?: string;
+    seriesLogos?: Record<string, string>;
   }) => Promise<string | void>;
   onDeleteBrand: (brand: Brand) => Promise<void>;
   onRestoreBrand: (brandId: string) => Promise<void>;
@@ -186,6 +192,12 @@ export function AdminPanel({
   const [bHint, setBHint] = useState('');
   const [bSeriesInput, setBSeriesInput] = useState('');
   const [bSeriesList, setBSeriesList] = useState<string[]>([]);
+  const [bLogoUrl, setBLogoUrl] = useState('');
+  const [bLogoError, setBLogoError] = useState<string | null>(null);
+  const [bSeriesLogos, setBSeriesLogos] = useState<Record<string, string>>({});
+  const [editingSeriesLogoKey, setEditingSeriesLogoKey] = useState<{ brandId: string; series: string } | null>(null);
+  const [seriesLogoDraft, setSeriesLogoDraft] = useState('');
+  const [seriesLogoError, setSeriesLogoError] = useState<string | null>(null);
   const [savingBrand, setSavingBrand] = useState(false);
   const [brandFeedback, setBrandFeedback] = useState<string | null>(null);
   const [newSeriesByBrand, setNewSeriesByBrand] = useState<Record<string, string>>({});
@@ -325,6 +337,9 @@ export function AdminPanel({
     setBHint('');
     setBSeriesInput('');
     setBSeriesList([]);
+    setBLogoUrl('');
+    setBLogoError(null);
+    setBSeriesLogos({});
   };
 
   const startEditBrand = (b: Brand) => {
@@ -335,6 +350,9 @@ export function AdminPanel({
     setBHint(b.codeFormatHint);
     setBSeriesList([...(b.series ?? [])]);
     setBSeriesInput('');
+    setBLogoUrl(b.logoUrl ?? '');
+    setBLogoError(null);
+    setBSeriesLogos(sanitizeSeriesLogos(b.seriesLogos));
     setBrandFeedback(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -344,6 +362,18 @@ export function AdminPanel({
     const ar = bNameAr.trim() || bNameEn.trim();
     const en = bNameEn.trim() || bNameAr.trim();
     if (!ar || !en) return;
+
+    const trimmedLogo = bLogoUrl.trim().slice(0, 1000);
+    if (trimmedLogo && !isSafeMediaUrl(trimmedLogo)) {
+      setBLogoError(
+        t(
+          'أدخل رابط صورة صالح يبدأ بـ https:// أو http:// أو /',
+          'Entrez une URL d’image valide commençant par https://, http:// ou /',
+          'Enter a valid image URL starting with https://, http://, or /'
+        )
+      );
+      return;
+    }
 
     const pendingParts = bSeriesInput
       .split(/[,،]/)
@@ -359,14 +389,17 @@ export function AdminPanel({
 
     setSavingBrand(true);
     setBrandFeedback(null);
+    setBLogoError(null);
     try {
-      const savedId = await onSaveBrand({
+      await onSaveBrand({
         id: editingBrandId ?? undefined,
         nameAr: ar.slice(0, 60),
         nameEn: en.slice(0, 60),
         origin: bOrigin.trim().slice(0, 60),
         codeFormatHint: bHint.trim().slice(0, 100),
         series: mergedSeries,
+        logoUrl: trimmedLogo,
+        seriesLogos: sanitizeSeriesLogos(bSeriesLogos),
       });
       const wasEditing = Boolean(editingBrandId);
       resetBrandForm();
@@ -413,6 +446,8 @@ export function AdminPanel({
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
         series: nextSeries,
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
       });
       setNewSeriesByBrand((prev) => ({ ...prev, [brand.id]: '' }));
     } finally {
@@ -422,6 +457,8 @@ export function AdminPanel({
 
   const handleRemoveSeriesFromBrand = async (brand: Brand, targetSeries: string) => {
     const nextSeries = (brand.series ?? []).filter((s) => s !== targetSeries);
+    const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
+    delete nextLogos[normalizeSeriesKey(targetSeries)];
     setBusyBrandId(brand.id);
     try {
       await onSaveBrand({
@@ -431,7 +468,48 @@ export function AdminPanel({
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
         series: nextSeries,
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: nextLogos,
       });
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const handleSaveSeriesLogoInline = async (brand: Brand, targetSeries: string, rawUrl: string) => {
+    const trimmed = rawUrl.trim().slice(0, 1000);
+    if (trimmed && !isSafeMediaUrl(trimmed)) {
+      setSeriesLogoError(
+        t(
+          'أدخل رابط صورة صالح يبدأ بـ https:// أو http:// أو /',
+          'Entrez une URL d’image valide commençant par https://, http:// ou /',
+          'Enter a valid image URL starting with https://, http://, or /'
+        )
+      );
+      return;
+    }
+    const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
+    const key = normalizeSeriesKey(targetSeries);
+    if (trimmed) {
+      nextLogos[key] = trimmed;
+    } else {
+      delete nextLogos[key];
+    }
+    setBusyBrandId(brand.id);
+    setSeriesLogoError(null);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: brand.series ?? [],
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: nextLogos,
+      });
+      setEditingSeriesLogoKey(null);
+      setSeriesLogoDraft('');
     } finally {
       setBusyBrandId(null);
     }
@@ -1240,6 +1318,55 @@ export function AdminPanel({
             <div className="mt-4">
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {t(
+                  'رابط لوغو الماركة (اختياري — PNG / SVG / WebP)',
+                  'URL du logo de la marque (optionnel)',
+                  'Brand logo URL (optional — PNG / SVG / WebP)'
+                )}
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                {bLogoUrl.trim() && isSafeMediaUrl(bLogoUrl.trim()) && (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 ring-1 ring-slate-200 dark:ring-slate-700">
+                    <img
+                      src={bLogoUrl.trim()}
+                      alt=""
+                      className="h-full w-full object-contain"
+                    />
+                  </span>
+                )}
+                <input
+                  type="url"
+                  maxLength={1000}
+                  value={bLogoUrl}
+                  onChange={(e) => {
+                    setBLogoUrl(e.target.value);
+                    setBLogoError(null);
+                  }}
+                  placeholder="https://example.com/brand-logo.png"
+                  className="code-ltr h-10 min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-left dark:border-slate-700 dark:bg-slate-900"
+                />
+                {bLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBLogoUrl('');
+                      setBLogoError(null);
+                    }}
+                    className="h-10 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                  >
+                    {t('مسح', 'Effacer', 'Clear')}
+                  </button>
+                )}
+              </div>
+              {bLogoError && (
+                <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
+                  {bLogoError}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {t(
                   'السلاسل (Série) — مثال: ألفا، Alpha، Tropical، Platinium',
                   'Séries (Série) — ex. Alpha, Tropical, Inverter Pro',
                   'Series — e.g. Alpha, Tropical, Inverter Pro'
@@ -1356,6 +1483,7 @@ export function AdminPanel({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
+                        <BrandLogo brand={b} size="sm" variant="default" />
                         <span className="font-bold text-slate-900 dark:text-slate-100">
                           {isAr ? `${b.nameAr} — ${b.nameEn}` : getBrandDisplayName(b, lang)}
                         </span>
@@ -1381,29 +1509,127 @@ export function AdminPanel({
                             )}
                           </span>
                         ) : (
-                          seriesList.map((s) => (
-                            <span
-                              key={s}
-                              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                            >
-                              {s}
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleRemoveSeriesFromBrand(b, s)}
-                                aria-label={t(
-                                  `حذف السلسلة ${s}`,
-                                  `Supprimer la série ${s}`,
-                                  `Remove series ${s}`
-                                )}
-                                className="text-slate-400 hover:text-red-600 disabled:opacity-40"
+                          seriesList.map((s) => {
+                            const hasSeriesLogo = Boolean(getSafeSeriesLogoUrl(b, s));
+                            const isEditingThisLogo =
+                              editingSeriesLogoKey?.brandId === b.id &&
+                              editingSeriesLogoKey?.series === s;
+                            return (
+                              <span
+                                key={s}
+                                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium ${
+                                  isEditingThisLogo
+                                    ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                                }`}
                               >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </span>
-                          ))
+                                <SeriesLogo brand={b} seriesName={s} size="xs" />
+                                {s}
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (isEditingThisLogo) {
+                                      setEditingSeriesLogoKey(null);
+                                    } else {
+                                      setEditingSeriesLogoKey({ brandId: b.id, series: s });
+                                      setSeriesLogoDraft(getSafeSeriesLogoUrl(b, s) ?? '');
+                                      setSeriesLogoError(null);
+                                    }
+                                  }}
+                                  title={t('لوغو السلسلة', 'Logo de la série', 'Series logo')}
+                                  aria-label={t(`لوغو السلسلة ${s}`, `Logo de ${s}`, `Logo for ${s}`)}
+                                  className={`disabled:opacity-40 ${
+                                    hasSeriesLogo
+                                      ? 'text-[#0b63ce] dark:text-blue-400'
+                                      : 'text-slate-400 hover:text-[#0b63ce]'
+                                  }`}
+                                >
+                                  <ImageIcon className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleRemoveSeriesFromBrand(b, s)}
+                                  aria-label={t(
+                                    `حذف السلسلة ${s}`,
+                                    `Supprimer la série ${s}`,
+                                    `Remove series ${s}`
+                                  )}
+                                  className="text-slate-400 hover:text-red-600 disabled:opacity-40"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            );
+                          })
                         )}
                       </div>
+
+                      {editingSeriesLogoKey?.brandId === b.id && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/50 p-2 dark:border-blue-900/50 dark:bg-blue-950/20">
+                          <span className="text-[11px] font-semibold text-[#0b63ce] dark:text-blue-300">
+                            {t(
+                              `لوغو «${editingSeriesLogoKey.series}»:`,
+                              `Logo « ${editingSeriesLogoKey.series} » :`,
+                              `Logo for “${editingSeriesLogoKey.series}”:`
+                            )}
+                          </span>
+                          <input
+                            type="url"
+                            maxLength={1000}
+                            value={seriesLogoDraft}
+                            onChange={(e) => {
+                              setSeriesLogoDraft(e.target.value);
+                              setSeriesLogoError(null);
+                            }}
+                            placeholder="https://example.com/series-logo.png"
+                            className="code-ltr h-7 min-w-[180px] flex-1 rounded border border-slate-200 bg-white px-2 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+                          />
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleSaveSeriesLogoInline(
+                                b,
+                                editingSeriesLogoKey.series,
+                                seriesLogoDraft
+                              )
+                            }
+                            className="h-7 rounded bg-[#0b63ce] px-2.5 text-[11px] font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                          >
+                            {t('حفظ', 'OK', 'Save')}
+                          </button>
+                          {getSafeSeriesLogoUrl(b, editingSeriesLogoKey.series) && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleSaveSeriesLogoInline(b, editingSeriesLogoKey.series, '')
+                              }
+                              className="h-7 rounded border border-red-200 bg-white px-2 text-[11px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:bg-slate-900"
+                            >
+                              {t('إزالة', 'Retirer', 'Remove')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSeriesLogoKey(null);
+                              setSeriesLogoError(null);
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900"
+                            aria-label={t('إغلاق', 'Fermer', 'Close')}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                          {seriesLogoError && (
+                            <p className="w-full text-[11px] font-medium text-red-600 dark:text-red-400">
+                              {seriesLogoError}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">

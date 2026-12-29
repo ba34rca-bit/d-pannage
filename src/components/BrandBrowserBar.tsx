@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, LayoutGrid, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, FolderOpen, LayoutGrid, Trash2 } from 'lucide-react';
 import type { Brand } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
+import { getSafeBrandLogoUrl, getSafeSeriesLogoUrl } from '../utils/branding';
 
 interface BrandBrowserBarProps {
   brands: Brand[];
@@ -23,6 +24,111 @@ export function getBrandInitials(brand: Brand): string {
     return `${words[0][0]}${words[1][0]}`.toUpperCase();
   }
   return source.slice(0, 2).toUpperCase();
+}
+
+export function BrandLogo({
+  brand,
+  size = 'md',
+  variant = 'default',
+  className = '',
+}: {
+  brand: Brand;
+  size?: 'sm' | 'md' | 'lg';
+  variant?: 'default' | 'primary';
+  className?: string;
+}) {
+  const logoUrl = getSafeBrandLogoUrl(brand);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  const sizeClass =
+    size === 'sm' ? 'h-8 w-8 rounded-lg text-[10px]' : size === 'lg' ? 'h-11 w-11 rounded-xl text-sm' : 'h-10 w-10 rounded-xl text-xs';
+
+  if (logoUrl && !imgFailed) {
+    return (
+      <span
+        className={`flex shrink-0 items-center justify-center overflow-hidden bg-white p-1 ring-1 ring-slate-200/90 dark:bg-white dark:ring-slate-700 ${sizeClass} ${className}`}
+      >
+        <img
+          src={logoUrl}
+          alt={brand.nameEn || brand.nameAr}
+          className="h-full w-full object-contain"
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+
+  const fallbackClass =
+    variant === 'primary'
+      ? 'bg-[#0b63ce] text-white'
+      : 'bg-slate-100 text-[#0b63ce] ring-1 ring-slate-200/80 transition-colors group-hover:bg-[#0b63ce] group-hover:text-white group-hover:ring-[#0b63ce] dark:bg-slate-800/90 dark:text-blue-400 dark:ring-slate-700';
+
+  return (
+    <span
+      className={`code-ltr flex shrink-0 items-center justify-center font-extrabold ${sizeClass} ${fallbackClass} ${className}`}
+    >
+      {getBrandInitials(brand)}
+    </span>
+  );
+}
+
+export function SeriesLogo({
+  brand,
+  seriesName,
+  size = 'md',
+  className = '',
+}: {
+  brand: Brand;
+  seriesName: string;
+  size?: 'xs' | 'md' | 'lg';
+  className?: string;
+}) {
+  const logoUrl = getSafeSeriesLogoUrl(brand, seriesName);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  const sizeClass =
+    size === 'xs'
+      ? 'h-4 w-4 rounded-[4px]'
+      : size === 'lg'
+      ? 'h-11 w-11 rounded-xl'
+      : 'h-10 w-10 rounded-xl';
+
+  if (logoUrl && !imgFailed) {
+    return (
+      <span
+        className={`flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-slate-200/90 dark:bg-white dark:ring-slate-700 ${
+          size === 'xs' ? 'p-[1px]' : 'p-1'
+        } ${sizeClass} ${className}`}
+      >
+        <img
+          src={logoUrl}
+          alt={seriesName}
+          className="h-full w-full object-contain"
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+
+  if (size === 'xs') return null;
+
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center bg-blue-50 text-[#0b63ce] ring-1 ring-blue-100 transition-colors group-hover:bg-[#0b63ce] group-hover:text-white dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900/60 ${sizeClass} ${className}`}
+    >
+      <FolderOpen className={size === 'lg' ? 'h-5 w-5' : 'h-4 w-4'} />
+    </span>
+  );
 }
 
 export function BrandBrowserBar({
@@ -102,7 +208,6 @@ export function BrandBrowserBar({
           const count = codeCountByBrand[brand.id] ?? 0;
           const seriesCount = seriesCountByBrand[brand.id] ?? 0;
           const name = getBrandDisplayName(brand, lang, brand.id);
-          const initials = getBrandInitials(brand);
           const isConfirming = confirmBrandId === brand.id;
           const isBusy = busyBrandId === brand.id;
 
@@ -124,9 +229,7 @@ export function BrandBrowserBar({
               }}
               className="card-elevated group flex min-h-[68px] cursor-pointer items-center gap-3 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-3 text-start transition-all hover:border-[#0b63ce]/50 hover:bg-[#eff6ff]/35 active:scale-[0.985] dark:border-slate-800 dark:bg-[#0f1724] dark:hover:border-blue-500/50 dark:hover:bg-blue-950/25"
             >
-              <span className="code-ltr flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-extrabold text-[#0b63ce] ring-1 ring-slate-200/80 transition-colors group-hover:bg-[#0b63ce] group-hover:text-white group-hover:ring-[#0b63ce] dark:bg-slate-800/90 dark:text-blue-400 dark:ring-slate-700">
-                {initials}
-              </span>
+              <BrandLogo brand={brand} size="md" variant="default" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold leading-tight text-slate-900 dark:text-slate-100">
                   {name}

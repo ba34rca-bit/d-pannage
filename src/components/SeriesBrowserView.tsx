@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
-  FolderOpen,
+  Image as ImageIcon,
   Layers,
   Plus,
   Trash2,
@@ -11,7 +12,8 @@ import {
 import type { Brand } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
-import { getBrandInitials } from './BrandBrowserBar';
+import { getSafeBrandLogoUrl, getSafeSeriesLogoUrl, isSafeMediaUrl } from '../utils/branding';
+import { BrandLogo, SeriesLogo } from './BrandBrowserBar';
 
 export const GENERAL_SERIES_KEY = '__general__';
 
@@ -27,6 +29,8 @@ interface SeriesBrowserViewProps {
   onAddSeries?: (brand: Brand, seriesName: string) => Promise<void>;
   onRemoveSeries?: (brand: Brand, seriesName: string) => Promise<void>;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
+  onUpdateBrandLogo?: (brand: Brand, logoUrl: string) => Promise<void>;
+  onUpdateSeriesLogo?: (brand: Brand, seriesName: string, logoUrl: string) => Promise<void>;
 }
 
 export function SeriesBrowserView({
@@ -41,6 +45,8 @@ export function SeriesBrowserView({
   onAddSeries,
   onRemoveSeries,
   onDeleteBrand,
+  onUpdateBrandLogo,
+  onUpdateSeriesLogo,
 }: SeriesBrowserViewProps) {
   const { lang, dir, isAr, t } = useLanguage();
   const BackChevron = isAr ? ChevronRight : ChevronLeft;
@@ -51,6 +57,16 @@ export function SeriesBrowserView({
   const [busy, setBusy] = useState(false);
   const [confirmBrandDelete, setConfirmBrandDelete] = useState(false);
   const [confirmSeriesDelete, setConfirmSeriesDelete] = useState<string | null>(null);
+
+  // Inline brand logo editor
+  const [editingBrandLogo, setEditingBrandLogo] = useState(false);
+  const [brandLogoDraft, setBrandLogoDraft] = useState('');
+  const [brandLogoError, setBrandLogoError] = useState<string | null>(null);
+
+  // Inline series logo editor
+  const [editingSeriesLogo, setEditingSeriesLogo] = useState<string | null>(null);
+  const [seriesLogoDraft, setSeriesLogoDraft] = useState('');
+  const [seriesLogoError, setSeriesLogoError] = useState<string | null>(null);
 
   const brandName = getBrandDisplayName(brand, lang, brand.id);
 
@@ -98,6 +114,74 @@ export function SeriesBrowserView({
     }
   };
 
+  const openBrandLogoEditor = () => {
+    setBrandLogoDraft(getSafeBrandLogoUrl(brand) ?? '');
+    setBrandLogoError(null);
+    setShowAddForm(false);
+    setEditingBrandLogo((v) => !v);
+  };
+
+  const handleSaveBrandLogo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateBrandLogo) return;
+    const trimmed = brandLogoDraft.trim().slice(0, 1000);
+    if (trimmed && !isSafeMediaUrl(trimmed)) {
+      setBrandLogoError(
+        t(
+          'أدخل رابط صورة صالح يبدأ بـ https:// أو http:// أو /',
+          'Entrez une URL d’image valide commençant par https://, http:// ou /',
+          'Enter a valid image URL starting with https://, http://, or /'
+        )
+      );
+      return;
+    }
+    setBusy(true);
+    setBrandLogoError(null);
+    try {
+      await onUpdateBrandLogo(brand, trimmed);
+      setEditingBrandLogo(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openSeriesLogoEditor = (e: React.MouseEvent, s: string) => {
+    e.stopPropagation();
+    if (editingSeriesLogo === s) {
+      setEditingSeriesLogo(null);
+      return;
+    }
+    setSeriesLogoDraft(getSafeSeriesLogoUrl(brand, s) ?? '');
+    setSeriesLogoError(null);
+    setConfirmSeriesDelete(null);
+    setEditingSeriesLogo(s);
+  };
+
+  const handleSaveSeriesLogo = async (e: React.FormEvent, s: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!onUpdateSeriesLogo) return;
+    const trimmed = seriesLogoDraft.trim().slice(0, 1000);
+    if (trimmed && !isSafeMediaUrl(trimmed)) {
+      setSeriesLogoError(
+        t(
+          'أدخل رابط صورة صالح يبدأ بـ https:// أو http:// أو /',
+          'Entrez une URL d’image valide commençant par https://, http:// ou /',
+          'Enter a valid image URL starting with https://, http://, or /'
+        )
+      );
+      return;
+    }
+    setBusy(true);
+    setSeriesLogoError(null);
+    try {
+      await onUpdateSeriesLogo(brand, s, trimmed);
+      setEditingSeriesLogo(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Breadcrumb + Brand Header */}
@@ -125,9 +209,7 @@ export function SeriesBrowserView({
               <BackChevron className="h-4 w-4" />
             </button>
 
-            <span className="code-ltr flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0b63ce] text-sm font-extrabold text-white">
-              {getBrandInitials(brand)}
-            </span>
+            <BrandLogo brand={brand} size="lg" variant="primary" />
 
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-bold leading-tight text-slate-900 dark:text-slate-100">
@@ -144,12 +226,30 @@ export function SeriesBrowserView({
           </div>
 
           {isAdmin && (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              {onUpdateBrandLogo && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={openBrandLogoEditor}
+                  className={`inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    editingBrandLogo
+                      ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  <span>{t('لوغو الماركة', 'Logo marque', 'Brand logo')}</span>
+                </button>
+              )}
               {onAddSeries && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setShowAddForm((v) => !v)}
+                  onClick={() => {
+                    setEditingBrandLogo(false);
+                    setShowAddForm((v) => !v);
+                  }}
                   className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6] disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" />
@@ -178,6 +278,75 @@ export function SeriesBrowserView({
             </div>
           )}
         </div>
+
+        {/* Inline Brand Logo URL Editor */}
+        {isAdmin && editingBrandLogo && onUpdateBrandLogo && (
+          <form
+            onSubmit={handleSaveBrandLogo}
+            className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {brandLogoDraft.trim() && isSafeMediaUrl(brandLogoDraft.trim()) && (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 ring-1 ring-slate-200 dark:ring-slate-700">
+                  <img
+                    src={brandLogoDraft.trim()}
+                    alt=""
+                    className="h-full w-full object-contain"
+                  />
+                </span>
+              )}
+              <input
+                type="url"
+                maxLength={1000}
+                value={brandLogoDraft}
+                onChange={(e) => {
+                  setBrandLogoDraft(e.target.value);
+                  setBrandLogoError(null);
+                }}
+                placeholder="https://example.com/brand-logo.png"
+                className="code-ltr h-9 min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {t('حفظ اللوغو', 'Enregistrer', 'Save')}
+              </button>
+              {getSafeBrandLogoUrl(brand) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await onUpdateBrandLogo(brand, '');
+                      setBrandLogoDraft('');
+                      setEditingBrandLogo(false);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="h-9 rounded-xl border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:text-red-400"
+                >
+                  {t('إزالة', 'Retirer', 'Remove')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEditingBrandLogo(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                aria-label={t('إغلاق', 'Fermer', 'Close')}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {brandLogoError && (
+              <p className="text-xs font-medium text-red-600 dark:text-red-400">{brandLogoError}</p>
+            )}
+          </form>
+        )}
 
         {isAdmin && showAddForm && onAddSeries && (
           <form
@@ -233,6 +402,8 @@ export function SeriesBrowserView({
         {seriesList.map((s) => {
           const count = seriesCodeCounts[s.trim().toLowerCase()] ?? 0;
           const isConfirming = confirmSeriesDelete === s;
+          const isEditingLogo = editingSeriesLogo === s;
+          const hasLogo = Boolean(getSafeSeriesLogoUrl(brand, s));
           const isStoredOnBrand = (brand.series ?? []).some(
             (x) => x.trim().toLowerCase() === s.trim().toLowerCase()
           );
@@ -240,56 +411,141 @@ export function SeriesBrowserView({
           return (
             <div
               key={s}
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                setConfirmSeriesDelete(null);
-                onSelectSeries(s);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
+              className="card-elevated overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition-all hover:border-[#0b63ce]/60 dark:border-slate-800 dark:bg-[#0f1724] dark:hover:border-blue-500/50"
+            >
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
                   setConfirmSeriesDelete(null);
                   onSelectSeries(s);
-                }
-              }}
-              className="card-elevated group flex min-h-[76px] cursor-pointer items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 text-start transition-all hover:border-[#0b63ce]/60 hover:bg-[#eff6ff]/35 active:scale-[0.985] dark:border-slate-800 dark:bg-[#0f1724] dark:hover:border-blue-500/50 dark:hover:bg-blue-950/25"
-            >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0b63ce] ring-1 ring-blue-100 transition-colors group-hover:bg-[#0b63ce] group-hover:text-white dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900/60">
-                <FolderOpen className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100">
-                  {s}
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setConfirmSeriesDelete(null);
+                    onSelectSeries(s);
+                  }
+                }}
+                className="group flex min-h-[76px] cursor-pointer items-center gap-3.5 px-4 py-3.5 text-start transition-colors hover:bg-[#eff6ff]/35 active:scale-[0.99] dark:hover:bg-blue-950/25"
+              >
+                <SeriesLogo brand={brand} seriesName={s} size="lg" />
+
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100">
+                    {s}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                    {t(
+                      `${count} كود عطل`,
+                      `${count} code${count > 1 ? 's' : ''}`,
+                      `${count} code${count !== 1 ? 's' : ''}`
+                    )}
+                  </div>
                 </div>
-                <div className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                  {t(
-                    `${count} كود عطل`,
-                    `${count} code${count > 1 ? 's' : ''}`,
-                    `${count} code${count !== 1 ? 's' : ''}`
+
+                <div className="flex shrink-0 items-center gap-1">
+                  {isAdmin && onUpdateSeriesLogo && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => openSeriesLogoEditor(e, s)}
+                      title={t('تعديل لوغو السلسلة', 'Logo de la série', 'Set series logo')}
+                      aria-label={t(`لوغو السلسلة ${s}`, `Logo de ${s}`, `Logo for ${s}`)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+                        isEditingLogo || hasLogo
+                          ? 'text-[#0b63ce] hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40'
+                          : 'text-slate-300 hover:bg-blue-50 hover:text-[#0b63ce] dark:text-slate-600 dark:hover:bg-blue-950/40 dark:hover:text-blue-400'
+                      }`}
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                    </button>
                   )}
+                  {isAdmin && onRemoveSeries && isStoredOnBrand && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => void handleDeleteSeriesClick(e, s)}
+                      title={t('حذف السلسلة', 'Supprimer la série', 'Remove series')}
+                      aria-label={t(`حذف السلسلة ${s}`, `Supprimer ${s}`, `Remove ${s}`)}
+                      className={`flex h-8 items-center justify-center rounded-lg px-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                        isConfirming
+                          ? 'bg-red-600 text-white'
+                          : 'text-slate-300 hover:bg-red-50 hover:text-red-600 dark:text-slate-600 dark:hover:bg-red-950/40 dark:hover:text-red-400'
+                      }`}
+                    >
+                      {isConfirming ? t('تأكيد', 'OK', 'OK') : <Trash2 className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
+                  <ForwardChevron className="h-5 w-5 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
-                {isAdmin && onRemoveSeries && isStoredOnBrand && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={(e) => void handleDeleteSeriesClick(e, s)}
-                    title={t('حذف السلسلة', 'Supprimer la série', 'Remove series')}
-                    aria-label={t(`حذف السلسلة ${s}`, `Supprimer ${s}`, `Remove ${s}`)}
-                    className={`flex h-8 items-center justify-center rounded-lg px-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                      isConfirming
-                        ? 'bg-red-600 text-white'
-                        : 'text-slate-300 hover:bg-red-50 hover:text-red-600 dark:text-slate-600 dark:hover:bg-red-950/40 dark:hover:text-red-400'
-                    }`}
-                  >
-                    {isConfirming ? t('تأكيد', 'OK', 'OK') : <Trash2 className="h-3.5 w-3.5" />}
-                  </button>
-                )}
-                <ForwardChevron className="h-5 w-5 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />
-              </div>
+              {isAdmin && isEditingLogo && onUpdateSeriesLogo && (
+                <form
+                  onSubmit={(e) => void handleSaveSeriesLogo(e, s)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="space-y-2 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/50"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      maxLength={1000}
+                      value={seriesLogoDraft}
+                      onChange={(e) => {
+                        setSeriesLogoDraft(e.target.value);
+                        setSeriesLogoError(null);
+                      }}
+                      placeholder="https://example.com/series-logo.png"
+                      className="code-ltr h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="h-8 shrink-0 rounded-lg bg-[#0b63ce] px-2.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                    >
+                      {t('حفظ', 'OK', 'Save')}
+                    </button>
+                    {hasLogo && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          setBusy(true);
+                          try {
+                            await onUpdateSeriesLogo(brand, s, '');
+                            setEditingSeriesLogo(null);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/60"
+                        title={t('إزالة اللوغو', 'Retirer le logo', 'Remove logo')}
+                        aria-label={t('إزالة اللوغو', 'Retirer le logo', 'Remove logo')}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingSeriesLogo(null);
+                      }}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-white dark:border-slate-700"
+                      aria-label={t('إغلاق', 'Fermer', 'Close')}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {seriesLogoError && (
+                    <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                      {seriesLogoError}
+                    </p>
+                  )}
+                </form>
+              )}
             </div>
           );
         })}

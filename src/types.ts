@@ -32,6 +32,8 @@ export interface Brand {
   commonTypes: string[];
   codeFormatHint: string;
   series?: string[];
+  logoUrl?: string;
+  seriesLogos?: Record<string, string>;
   isCustom?: boolean;
   isOverride?: boolean;
   isDeleted?: boolean;

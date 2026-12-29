@@ -346,6 +346,13 @@
         "series": {
           "type": "array"
         },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "seriesLogos": {
+          "type": "object"
+        },
         "isOverride": {
           "type": "boolean"
         },

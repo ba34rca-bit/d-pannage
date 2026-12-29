@@ -70,6 +70,40 @@ export function getSafeHeroImageUrl(settings: PublicSettings | undefined, fallba
   return isSafeMediaUrl(url) ? url! : fallback;
 }
 
+export function normalizeSeriesKey(seriesName: string): string {
+  return seriesName.trim().toLowerCase().slice(0, 60);
+}
+
+export function sanitizeSeriesLogos(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (Object.keys(out).length >= 30) break;
+    const normKey = normalizeSeriesKey(key);
+    if (!normKey || typeof value !== 'string') continue;
+    const trimmed = value.trim().slice(0, 1000);
+    if (trimmed && isSafeMediaUrl(trimmed)) {
+      out[normKey] = trimmed;
+    }
+  }
+  return out;
+}
+
+export function getSafeBrandLogoUrl(brand: { logoUrl?: string } | undefined | null): string | null {
+  const url = brand?.logoUrl?.trim();
+  return isSafeMediaUrl(url) ? url! : null;
+}
+
+export function getSafeSeriesLogoUrl(
+  brand: { seriesLogos?: Record<string, string> } | undefined | null,
+  seriesName: string | undefined | null
+): string | null {
+  if (!brand?.seriesLogos || !seriesName) return null;
+  const key = normalizeSeriesKey(seriesName);
+  const direct = brand.seriesLogos[key] ?? brand.seriesLogos[seriesName.trim()];
+  return isSafeMediaUrl(direct) ? direct.trim() : null;
+}
+
 export function cToF(tempC: number): number {
   return tempC * 1.8 + 32;
 }
