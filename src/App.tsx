@@ -32,6 +32,8 @@ import {
   Layers,
   Menu,
   Moon,
+  Pencil,
+  Plus,
   Search,
   Shield,
   SlidersHorizontal,
@@ -72,7 +74,8 @@ import { TechTools } from './components/TechTools';
 import { ServiceLog } from './components/ServiceLog';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { AuthGate } from './components/AuthGate';
-import { AdminPanel, type CustomCodePayload } from './components/AdminPanel';
+import { AdminPanel } from './components/AdminPanel';
+import { CodeEditorModal, type CodeEditorPayload } from './components/CodeEditorModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
@@ -165,6 +168,21 @@ export default function App() {
   const [selectedCodeId, setSelectedCodeId] = useState<string>(ERROR_CODES[2].id);
   const [modalCodeId, setModalCodeId] = useState<string | null>(null);
 
+  // Global admin code editor modal state
+  const [codeEditorState, setCodeEditorState] = useState<{
+    isOpen: boolean;
+    mode: 'create' | 'edit';
+    targetCode: ErrorCode | null;
+    presetBrandId?: string;
+    presetSeries?: string;
+    presetComponentId?: AcComponentId;
+    presetCategory?: FaultCategory;
+  }>({
+    isOpen: false,
+    mode: 'create',
+    targetCode: null,
+  });
+
   // Local per-device preferences (bookmarks, checklist ticks, personal field notes)
   const [bookmarks, setBookmarks] = useLocalStorage<string[]>('tashkhees:bookmarks', []);
   const [checkedMap, setCheckedMap] = useLocalStorage<Record<string, number[]>>(
@@ -207,9 +225,51 @@ export default function App() {
     [allBrands]
   );
 
-  // Combine built-in error codes with admin-managed custom codes
-  const allErrorCodes = useMemo(() => {
-    return [...customCodes, ...ERROR_CODES];
+  // Merge built-in error codes with admin overrides, soft-deletes, and custom codes
+  const { allErrorCodes, hiddenBuiltInCodes } = useMemo(() => {
+    const customMap = new Map(customCodes.map((c) => [c.id, c]));
+    const builtInIds = new Set(ERROR_CODES.map((c) => c.id));
+    const mergedBuiltIn: ErrorCode[] = [];
+    const hidden: ErrorCode[] = [];
+
+    for (const base of ERROR_CODES) {
+      const ov = customMap.get(base.id);
+      if (ov) {
+        if (ov.isDeleted) {
+          hidden.push({
+            ...base,
+            ...ov,
+            measurements: base.measurements,
+            unitTypes: base.unitTypes,
+            isCustom: false,
+            isOverride: true,
+            isDeleted: true,
+          });
+        } else {
+          mergedBuiltIn.push({
+            ...base,
+            ...ov,
+            measurements: base.measurements,
+            unitTypes: base.unitTypes,
+            ledBlink: ov.ledBlink !== undefined ? ov.ledBlink : base.ledBlink,
+            isCustom: false,
+            isOverride: true,
+            isDeleted: false,
+          });
+        }
+      } else {
+        mergedBuiltIn.push(base);
+      }
+    }
+
+    const extras = customCodes
+      .filter((c) => !builtInIds.has(c.id) && !c.isDeleted)
+      .map((c) => ({ ...c, isCustom: true, isOverride: false, isDeleted: false }));
+
+    return {
+      allErrorCodes: [...extras, ...mergedBuiltIn],
+      hiddenBuiltInCodes: hidden,
+    };
   }, [customCodes]);
 
   // Load public settings (no PII)
@@ -479,7 +539,10 @@ export default function App() {
             measurements: [],
             safetyNote: data.safetyNote ?? 'افصل التيار الكهربائي قبل الفحص.',
             commonPart: data.commonPart ?? 'حسب الفحص الميداني',
-            isCustom: true,
+            ledBlink: typeof data.ledBlink === 'string' && data.ledBlink.trim() ? data.ledBlink.trim() : undefined,
+            isCustom: data.isOverride ? false : true,
+            isOverride: Boolean(data.isOverride),
+            isDeleted: Boolean(data.isDeleted),
           };
         });
         setCustomCodes(list);
@@ -884,64 +947,165 @@ export default function App() {
     }
   };
 
-  const handleAddCustomCode = async (payload: CustomCodePayload) => {
-    if (!profile) return;
+  // Global Admin Error Code Editor Helpers
+  const openCreateCodeModal = useCallback(
+    (presets?: {
+      brandId?: string;
+      series?: string;
+      componentId?: AcComponentId;
+      category?: FaultCategory;
+    }) => {
+      if (!isAdmin) return;
+      setCodeEditorState({
+        isOpen: true,
+        mode: 'create',
+        targetCode: null,
+        presetBrandId: presets?.brandId,
+        presetSeries: presets?.series,
+        presetComponentId: presets?.componentId,
+        presetCategory: presets?.category,
+      });
+    },
+    [isAdmin]
+  );
+
+  const openEditCodeModal = useCallback(
+    (code: ErrorCode) => {
+      if (!isAdmin) return;
+      setCodeEditorState({
+        isOpen: true,
+        mode: 'edit',
+        targetCode: code,
+      });
+    },
+    [isAdmin]
+  );
+
+  const closeCodeEditorModal = useCallback(() => {
+    setCodeEditorState((prev) => ({ ...prev, isOpen: false, targetCode: null }));
+  }, []);
+
+  const builtInCodeIdSet = useMemo(() => new Set(ERROR_CODES.map((c) => c.id)), []);
+
+  const handleSaveAnyCode = async (payload: CodeEditorPayload, targetCode?: ErrorCode | null) => {
+    if (!profile || !isAdmin) return;
+    const baseFields: Record<string, unknown> = {
+      code: payload.code.slice(0, 30),
+      brandId: payload.brandId.slice(0, 40),
+      category: payload.category,
+      severity: payload.severity ?? 'warning',
+      componentId: payload.componentId,
+      title: payload.title.slice(0, 160),
+      summary: payload.summary.slice(0, 600),
+      causes: payload.causes.slice(0, 15).map((s) => s.slice(0, 400)),
+      checkSteps: payload.checkSteps.slice(0, 20).map((s) => s.slice(0, 400)),
+      safetyNote: payload.safetyNote.slice(0, 300),
+      commonPart: payload.commonPart.slice(0, 120),
+      series: payload.series && payload.series.trim() ? payload.series.trim().slice(0, 60) : '',
+      ledBlink: payload.ledBlink && payload.ledBlink.trim() ? payload.ledBlink.trim().slice(0, 100) : '',
+    };
+
+    if (targetCode) {
+      const id = targetCode.id;
+      const isBuiltIn = builtInCodeIdSet.has(id);
+      const path = `customErrorCodes/${id}`;
+      const docRef = doc(db, 'customErrorCodes', id);
+      try {
+        const existingSnap = await getDoc(docRef);
+        if (existingSnap.exists()) {
+          await updateDoc(docRef, {
+            ...baseFields,
+            isOverride: isBuiltIn,
+            isDeleted: false,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(docRef, {
+            ...baseFields,
+            isOverride: isBuiltIn,
+            isDeleted: false,
+            createdBy: profile.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        setSelectedCodeId(id);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+      return;
+    }
+
     const path = 'customErrorCodes';
     try {
-      const docData: Record<string, unknown> = {
-        code: payload.code.slice(0, 30),
-        brandId: payload.brandId.slice(0, 40),
-        category: payload.category,
-        severity: payload.severity ?? 'warning',
-        componentId: payload.componentId,
-        title: payload.title.slice(0, 160),
-        summary: payload.summary.slice(0, 600),
-        causes: payload.causes.slice(0, 15).map((s) => s.slice(0, 400)),
-        checkSteps: payload.checkSteps.slice(0, 20).map((s) => s.slice(0, 400)),
-        safetyNote: payload.safetyNote.slice(0, 300),
-        commonPart: payload.commonPart.slice(0, 120),
+      const createdRef = await addDoc(collection(db, path), {
+        ...baseFields,
+        isOverride: false,
+        isDeleted: false,
         createdBy: profile.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      };
-      if (payload.series && payload.series.trim()) {
-        docData.series = payload.series.trim().slice(0, 60);
-      }
-      await addDoc(collection(db, path), docData);
+      });
+      setSelectedCodeId(createdRef.id);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
     }
   };
 
-  const handleUpdateCustomCode = async (id: string, payload: CustomCodePayload) => {
-    if (!isAdmin) return;
-    const path = `customErrorCodes/${id}`;
+  const handleDeleteOrHideCode = async (code: ErrorCode) => {
+    if (!profile || !isAdmin) return;
+    const isBuiltIn = builtInCodeIdSet.has(code.id);
+    const path = `customErrorCodes/${code.id}`;
+    const docRef = doc(db, 'customErrorCodes', code.id);
+
     try {
-      const docData: Record<string, unknown> = {
-        code: payload.code.slice(0, 30),
-        brandId: payload.brandId.slice(0, 40),
-        category: payload.category,
-        severity: payload.severity ?? 'warning',
-        componentId: payload.componentId,
-        title: payload.title.slice(0, 160),
-        summary: payload.summary.slice(0, 600),
-        causes: payload.causes.slice(0, 15).map((s) => s.slice(0, 400)),
-        checkSteps: payload.checkSteps.slice(0, 20).map((s) => s.slice(0, 400)),
-        safetyNote: payload.safetyNote.slice(0, 300),
-        commonPart: payload.commonPart.slice(0, 120),
-        series: payload.series && payload.series.trim() ? payload.series.trim().slice(0, 60) : '',
-        updatedAt: serverTimestamp(),
-      };
-      await updateDoc(doc(db, 'customErrorCodes', id), docData);
+      if (!isBuiltIn) {
+        await deleteDoc(docRef);
+      } else {
+        const existingSnap = await getDoc(docRef);
+        const baseFields: Record<string, unknown> = {
+          code: code.code.slice(0, 30),
+          brandId: code.brandId.slice(0, 40),
+          category: code.category,
+          severity: code.severity ?? 'warning',
+          componentId: code.componentId,
+          title: (code.title || code.code).slice(0, 160),
+          summary: (code.summary || '').slice(0, 600),
+          causes: (code.causes ?? []).slice(0, 15).map((s) => s.slice(0, 400)),
+          checkSteps: (code.checkSteps ?? []).slice(0, 20).map((s) => s.slice(0, 400)),
+          safetyNote: (code.safetyNote || '').slice(0, 300),
+          commonPart: (code.commonPart || '').slice(0, 120),
+          series: (code.series ?? '').slice(0, 60),
+          ledBlink: (code.ledBlink ?? '').slice(0, 100),
+          isOverride: true,
+          isDeleted: true,
+        };
+        if (existingSnap.exists()) {
+          await updateDoc(docRef, {
+            ...baseFields,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(docRef, {
+            ...baseFields,
+            createdBy: profile.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      if (modalCodeId === code.id) setModalCodeId(null);
+      if (selectedCodeId === code.id) setSelectedCodeId('');
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path);
+      handleFirestoreError(error, OperationType.WRITE, path);
     }
   };
 
-  const handleDeleteCustomCode = async (id: string) => {
-    const path = `customErrorCodes/${id}`;
+  const handleRestoreBuiltInCode = async (codeId: string) => {
+    if (!isAdmin) return;
+    const path = `customErrorCodes/${codeId}`;
     try {
-      await deleteDoc(doc(db, 'customErrorCodes', id));
+      await deleteDoc(doc(db, 'customErrorCodes', codeId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
@@ -1498,11 +1662,25 @@ export default function App() {
                           )}
                         </p>
                       </div>
-                      <div className="shrink-0 text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
-                        {t(
-                          `${allErrorCodes.length} كود`,
-                          `${allErrorCodes.length} codes`,
-                          `${allErrorCodes.length} codes`
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="text-xs font-semibold text-[#0b63ce] tabular-nums dark:text-blue-400">
+                          {t(
+                            `${allErrorCodes.length} كود`,
+                            `${allErrorCodes.length} codes`,
+                            `${allErrorCodes.length} codes`
+                          )}
+                        </div>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => openCreateCodeModal()}
+                            className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">
+                              {t('إضافة كود', 'Ajouter un code', 'Add code')}
+                            </span>
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1603,6 +1781,25 @@ export default function App() {
                               )}
                             </p>
                           </div>
+                        )}
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCreateCodeModal({
+                                brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                                series: seriesFilter !== 'all' ? seriesFilter : undefined,
+                                category: categoryFilter !== 'all' ? categoryFilter : undefined,
+                              })
+                            }
+                            className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                          >
+                            <Plus className="h-4 w-4" />
+                            <span className="hidden sm:inline">
+                              {t('إضافة كود', 'Ajouter un code', 'Add code')}
+                            </span>
+                          </button>
                         )}
                       </div>
 
@@ -1788,6 +1985,22 @@ export default function App() {
                           )}
                         </p>
                         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openCreateCodeModal({
+                                  brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                                  series: seriesFilter !== 'all' ? seriesFilter : undefined,
+                                  category: categoryFilter !== 'all' ? categoryFilter : undefined,
+                                })
+                              }
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
+                            >
+                              <Plus className="h-4 w-4" />
+                              {t('إضافة كود هنا', 'Ajouter un code ici', 'Add code here')}
+                            </button>
+                          )}
                           {hasActiveFilters && (
                             <button
                               type="button"
@@ -1800,7 +2013,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleBackToBrands}
-                            className="inline-flex min-h-[40px] items-center rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6]"
+                            className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           >
                             {t('العودة للماركات', 'Retour aux marques', 'Back to brands')}
                           </button>
@@ -1872,6 +2085,19 @@ export default function App() {
                             </div>
 
                             <div className="flex shrink-0 items-center gap-0.5">
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditCodeModal(raw);
+                                  }}
+                                  aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1883,7 +2109,7 @@ export default function App() {
                                     ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
                                     : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
                                 }
-                                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+                                className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
                                   isSaved
                                     ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
                                     : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
@@ -1969,29 +2195,44 @@ export default function App() {
                                       )}
                                     </div>
                                   </td>
-                                  <td className="px-4 py-3 text-end align-top">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleBookmark(raw.id);
-                                      }}
-                                      aria-label={
-                                        isSaved
-                                          ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
-                                          : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
-                                      }
-                                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
-                                        isSaved
-                                          ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
-                                          : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-                                      }`}
-                                    >
-                                      <Bookmark
-                                        className="h-4 w-4"
-                                        fill={isSaved ? 'currentColor' : 'none'}
-                                      />
-                                    </button>
+                                  <td className="whitespace-nowrap px-4 py-3 text-end align-top">
+                                    <div className="inline-flex items-center gap-1">
+                                      {isAdmin && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openEditCodeModal(raw);
+                                          }}
+                                          aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
+                                        >
+                                          <Pencil className="h-4 w-4" />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          toggleBookmark(raw.id);
+                                        }}
+                                        aria-label={
+                                          isSaved
+                                            ? t('إزالة من المحفوظات', 'Retirer des favoris', 'Remove bookmark')
+                                            : t('حفظ الكود', 'Ajouter aux favoris', 'Bookmark code')
+                                        }
+                                        className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+                                          isSaved
+                                            ? 'text-[#0b63ce] hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-950/50'
+                                            : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                                        }`}
+                                      >
+                                        <Bookmark
+                                          className="h-4 w-4"
+                                          fill={isSaved ? 'currentColor' : 'none'}
+                                        />
+                                      </button>
+                                    </div>
                                   </td>
                                 </tr>
                               );
@@ -2019,6 +2260,9 @@ export default function App() {
                     onSaveNote={saveNote}
                     onLogJob={handleLogFromCode}
                     canLogJob={isAdmin}
+                    isAdmin={isAdmin}
+                    onEditCode={openEditCodeModal}
+                    onRestoreCode={(id) => void handleRestoreBuiltInCode(id)}
                   />
                 )}
               </div>
@@ -2032,6 +2276,9 @@ export default function App() {
                 brandMap={brandMap}
                 onSelectCode={handleSelectCodeFromOtherView}
                 imageUrl={customBannerUrl || undefined}
+                isAdmin={isAdmin}
+                onAddCodeForComponent={(componentId) => openCreateCodeModal({ componentId })}
+                onEditCode={openEditCodeModal}
               />
             </div>
           )}
@@ -2042,6 +2289,8 @@ export default function App() {
                 errorCodes={allErrorCodes}
                 brandMap={brandMap}
                 onSelectCode={handleSelectCodeFromOtherView}
+                isAdmin={isAdmin}
+                onEditCode={openEditCodeModal}
               />
             </div>
           )}
@@ -2084,7 +2333,8 @@ export default function App() {
                 settings={settings}
                 brands={allBrands}
                 brandMap={brandMap}
-                customCodes={customCodes}
+                allCodes={allErrorCodes}
+                hiddenBuiltInCodes={hiddenBuiltInCodes}
                 allServiceLogs={serviceLogs}
                 onUpdateUserStatus={handleUpdateUserStatus}
                 onUpdateUserRole={handleUpdateUserRole}
@@ -2093,9 +2343,10 @@ export default function App() {
                 onSaveSettings={handleSaveSettings}
                 onSaveBrand={handleSaveBrand}
                 onDeleteCustomBrand={handleDeleteCustomBrand}
-                onAddCustomCode={handleAddCustomCode}
-                onUpdateCustomCode={handleUpdateCustomCode}
-                onDeleteCustomCode={handleDeleteCustomCode}
+                onOpenCreateCode={(preset) => openCreateCodeModal(preset)}
+                onOpenEditCode={openEditCodeModal}
+                onDeleteAnyCode={handleDeleteOrHideCode}
+                onRestoreCode={handleRestoreBuiltInCode}
                 onUpdateLog={handleUpdateServiceLog}
                 onDeleteLog={deleteServiceLog}
               />
@@ -2127,6 +2378,9 @@ export default function App() {
               onSaveNote={saveNote}
               onLogJob={handleLogFromCode}
               canLogJob={isAdmin}
+              isAdmin={isAdmin}
+              onEditCode={openEditCodeModal}
+              onRestoreCode={(id) => void handleRestoreBuiltInCode(id)}
               onClose={() => setModalCodeId(null)}
               isModal
             />
@@ -2201,6 +2455,24 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {isAdmin && (
+        <CodeEditorModal
+          isOpen={codeEditorState.isOpen}
+          mode={codeEditorState.mode}
+          initialCode={codeEditorState.targetCode}
+          presetBrandId={codeEditorState.presetBrandId}
+          presetSeries={codeEditorState.presetSeries}
+          presetComponentId={codeEditorState.presetComponentId}
+          presetCategory={codeEditorState.presetCategory}
+          brands={allBrands}
+          brandMap={brandMap}
+          onSave={handleSaveAnyCode}
+          onDelete={handleDeleteOrHideCode}
+          onRestore={handleRestoreBuiltInCode}
+          onClose={closeCodeEditorModal}
+        />
+      )}
 
       <OfflineIndicator />
     </div>

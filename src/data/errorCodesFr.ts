@@ -394,7 +394,7 @@ const CATEGORY_CAUSES_EN: Record<string, string[]> = {
 };
 
 export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): ErrorCode {
-  if (lang === 'ar' || code.isCustom) return code;
+  if (lang === 'ar' || code.isCustom || code.isOverride) return code;
   if (lang === 'en') {
     const ov = ERROR_CODES_EN[code.id];
     if (!ov) return code;

@@ -129,7 +129,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'code', 'brandId', 'category', 'severity', 'componentId',
           'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
-          'commonPart', 'series', 'createdBy', 'createdAt', 'updatedAt'
+          'commonPart', 'series', 'ledBlink', 'isOverride', 'isDeleted',
+          'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 30
         && data.brandId is string && data.brandId.size() >= 1 && data.brandId.size() <= 40
@@ -147,6 +148,9 @@ service cloud.firestore {
         && data.safetyNote is string && data.safetyNote.size() <= 300
         && data.commonPart is string && data.commonPart.size() <= 120
         && isOptString(data, 'series', 60)
+        && isOptString(data, 'ledBlink', 100)
+        && (!('isOverride' in data) || data.isOverride is bool)
+        && (!('isDeleted' in data) || data.isDeleted is bool)
         && isValidId(data.createdBy)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -294,7 +298,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'code', 'brandId', 'category', 'severity', 'componentId',
           'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
-          'commonPart', 'series', 'updatedAt'
+          'commonPart', 'series', 'ledBlink', 'isOverride', 'isDeleted', 'updatedAt'
         ]);
 
       allow delete: if isAdmin() && isValidId(codeId);

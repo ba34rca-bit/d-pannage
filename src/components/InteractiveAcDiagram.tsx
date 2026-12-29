@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Pencil, Plus } from 'lucide-react';
 import type { AcComponentId, Brand, ErrorCode } from '../types';
 import { AC_COMPONENTS, BRAND_MAP, CATEGORY_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -17,6 +17,9 @@ interface InteractiveAcDiagramProps {
   brandMap?: Record<string, Brand>;
   onSelectCode: (code: ErrorCode) => void;
   imageUrl?: string;
+  isAdmin?: boolean;
+  onAddCodeForComponent?: (componentId: AcComponentId) => void;
+  onEditCode?: (code: ErrorCode) => void;
 }
 
 const DEFAULT_CUTAWAY_IMAGE = '/src/assets/images/ac_system_cutaway_1798479192846.jpg';
@@ -41,6 +44,9 @@ export function InteractiveAcDiagram({
   brandMap = BRAND_MAP,
   onSelectCode,
   imageUrl,
+  isAdmin = false,
+  onAddCodeForComponent,
+  onEditCode,
 }: InteractiveAcDiagramProps) {
   const { lang, dir, t } = useLanguage();
   const [selectedId, setSelectedId] = useState<AcComponentId>('indoor_pcb');
@@ -200,13 +206,25 @@ export function InteractiveAcDiagram({
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
-        <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            {getComponentLabel(activeMeta, lang)}
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {getComponentDesc(activeMeta, lang)}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              {getComponentLabel(activeMeta, lang)}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              {getComponentDesc(activeMeta, lang)}
+            </p>
+          </div>
+          {isAdmin && onAddCodeForComponent && (
+            <button
+              type="button"
+              onClick={() => onAddCodeForComponent(activeMeta.id)}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+            >
+              <Plus className="h-4 w-4" />
+              {t('إضافة كود هنا', 'Ajouter un code', 'Add code here')}
+            </button>
+          )}
         </div>
 
         {/* Mobile card list */}
@@ -216,11 +234,18 @@ export function InteractiveAcDiagram({
             const brand = brandMap[raw.brandId];
             const cat = CATEGORY_MAP[raw.category];
             return (
-              <button
+              <div
                 key={raw.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectCode(raw)}
-                className="flex w-full items-start gap-3 px-4 py-3.5 text-start transition-colors active:bg-slate-50 dark:active:bg-slate-800/40"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectCode(raw);
+                  }
+                }}
+                className="flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-start transition-colors active:bg-slate-50 dark:active:bg-slate-800/40"
               >
                 <span className="code-ltr mt-0.5 flex h-9 min-w-[54px] shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] px-2 text-sm font-bold text-[#0b63ce] dark:bg-blue-950/50 dark:text-blue-300">
                   {raw.code}
@@ -238,8 +263,23 @@ export function InteractiveAcDiagram({
                     <span>{getCategoryLabel(cat, lang, raw.category)}</span>
                   </div>
                 </div>
-                <ForwardArrow className="mt-2 h-4 w-4 shrink-0 text-slate-400" />
-              </button>
+                <div className="mt-0.5 flex shrink-0 items-center gap-1">
+                  {isAdmin && onEditCode && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditCode(raw);
+                      }}
+                      aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:border-slate-700 dark:hover:bg-blue-950/40"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <ForwardArrow className="h-4 w-4 shrink-0 text-slate-400" />
+                </div>
+              </div>
             );
           })}
         </div>
@@ -274,10 +314,25 @@ export function InteractiveAcDiagram({
                     </td>
                     <td className="px-5 py-3 text-slate-900 dark:text-slate-100">{code.title}</td>
                     <td className="whitespace-nowrap px-5 py-3 text-xs text-[#0b63ce] dark:text-blue-400">
-                      <span className="inline-flex items-center gap-1 font-medium">
-                        {t('عرض الخطوات', 'Voir les étapes', 'View steps')}
-                        <ForwardArrow className="h-3.5 w-3.5" />
-                      </span>
+                      <div className="inline-flex items-center gap-2">
+                        {isAdmin && onEditCode && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditCode(raw);
+                            }}
+                            aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:border-slate-700 dark:hover:bg-blue-950/40"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <span className="inline-flex items-center gap-1 font-medium">
+                          {t('عرض الخطوات', 'Voir les étapes', 'View steps')}
+                          <ForwardArrow className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 );

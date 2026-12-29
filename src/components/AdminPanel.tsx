@@ -16,6 +16,8 @@ import {
   Pencil,
   Image as ImageIcon,
   Gauge,
+  RotateCcw,
+  Search,
 } from 'lucide-react';
 import type {
   AcComponentId,
@@ -29,7 +31,8 @@ import type {
   UserRole,
   UserStatus,
 } from '../types';
-import { AC_COMPONENTS, BRANDS, BRAND_MAP, CATEGORIES } from '../data/brands';
+import { BRANDS, BRAND_MAP, CATEGORIES, CATEGORY_MAP } from '../data/brands';
+import { getLocalizedErrorCode } from '../data/errorCodesFr';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -67,7 +70,8 @@ interface AdminPanelProps {
   settings: PublicSettings;
   brands: Brand[];
   brandMap: Record<string, Brand>;
-  customCodes: ErrorCode[];
+  allCodes: ErrorCode[];
+  hiddenBuiltInCodes: ErrorCode[];
   allServiceLogs: ServiceLogEntry[];
   onUpdateUserStatus: (uid: string, status: UserStatus) => Promise<void>;
   onUpdateUserRole: (uid: string, role: UserRole) => Promise<void>;
@@ -83,9 +87,10 @@ interface AdminPanelProps {
     series: string[];
   }) => Promise<string | void>;
   onDeleteCustomBrand: (id: string) => Promise<void>;
-  onAddCustomCode: (payload: CustomCodePayload) => Promise<void>;
-  onUpdateCustomCode: (id: string, payload: CustomCodePayload) => Promise<void>;
-  onDeleteCustomCode: (id: string) => Promise<void>;
+  onOpenCreateCode: (preset?: { brandId?: string; category?: FaultCategory }) => void;
+  onOpenEditCode: (code: ErrorCode) => void;
+  onDeleteAnyCode: (code: ErrorCode) => Promise<void>;
+  onRestoreCode: (codeId: string) => Promise<void>;
   onUpdateLog: (
     id: string,
     patch: Partial<
@@ -99,6 +104,7 @@ interface AdminPanelProps {
 }
 
 type AdminTab = 'users' | 'brands' | 'codes' | 'logs' | 'settings';
+type CodeScopeFilter = 'all' | 'custom' | 'edited' | 'hidden';
 
 export function AdminPanel({
   currentAdminUid,
@@ -109,7 +115,8 @@ export function AdminPanel({
   settings,
   brands = BRANDS,
   brandMap = BRAND_MAP,
-  customCodes,
+  allCodes,
+  hiddenBuiltInCodes,
   allServiceLogs,
   onUpdateUserStatus,
   onUpdateUserRole,
@@ -118,9 +125,10 @@ export function AdminPanel({
   onSaveSettings,
   onSaveBrand,
   onDeleteCustomBrand,
-  onAddCustomCode,
-  onUpdateCustomCode,
-  onDeleteCustomCode,
+  onOpenCreateCode,
+  onOpenEditCode,
+  onDeleteAnyCode,
+  onRestoreCode,
   onUpdateLog,
   onDeleteLog,
 }: AdminPanelProps) {
@@ -158,28 +166,13 @@ export function AdminPanel({
     setTempUnit(settings.tempUnit ?? 'C');
   }, [settings]);
 
-  // Custom Codes create/edit state
-  const [showCodeForm, setShowCodeForm] = useState(false);
-  const [editingCodeId, setEditingCodeId] = useState<string | null>(null);
-  const [editingCodeSeverity, setEditingCodeSeverity] = useState<SeverityLevel>('warning');
-  const [cCode, setCCode] = useState('');
-  const [cBrand, setCBrand] = useState('lg');
-  const [cSeries, setCSeries] = useState('');
-  const [cCategory, setCCategory] = useState<FaultCategory>('sensors');
-  const [cComponent, setCComponent] = useState<AcComponentId>('indoor_pcb');
-  const [cTitle, setCTitle] = useState('');
-  const [cSummary, setCSummary] = useState('');
-  const [cCauses, setCCauses] = useState('');
-  const [cSteps, setCSteps] = useState('');
-  const [cSafety, setCSafety] = useState(
-    t(
-      'افصل التيار الكهربائي قبل الفحص.',
-      'Couper l’alimentation avant tout contrôle.',
-      'Disconnect power before inspecting.'
-    )
-  );
-  const [cPart, setCPart] = useState('');
-  const [savingCode, setSavingCode] = useState(false);
+  // All-codes directory filter state
+  const [codeSearch, setCodeSearch] = useState('');
+  const [codeBrandFilter, setCodeBrandFilter] = useState('all');
+  const [codeCatFilter, setCodeCatFilter] = useState<'all' | FaultCategory>('all');
+  const [codeScopeFilter, setCodeScopeFilter] = useState<CodeScopeFilter>('all');
+  const [busyCodeId, setBusyCodeId] = useState<string | null>(null);
+  const [confirmDeleteCodeId, setConfirmDeleteCodeId] = useState<string | null>(null);
 
   // Brand & Series create/edit state
   const [editingBrandId, setEditingBrandId] = useState<string | null>(null);
@@ -370,9 +363,6 @@ export function AdminPanel({
         codeFormatHint: bHint.trim().slice(0, 100),
         series: mergedSeries,
       });
-      if (savedId && !editingBrandId) {
-        setCBrand(savedId);
-      }
       const wasEditing = Boolean(editingBrandId);
       resetBrandForm();
       setBrandFeedback(
@@ -454,90 +444,65 @@ export function AdminPanel({
     );
   }, [brands, brandSearch]);
 
-  const selectedCodeBrandSeries = useMemo(
-    () => brandMap[cBrand]?.series ?? [],
-    [brandMap, cBrand]
-  );
-
-  const resetCodeForm = () => {
-    setEditingCodeId(null);
-    setEditingCodeSeverity('warning');
-    setCCode('');
-    setCSeries('');
-    setCTitle('');
-    setCSummary('');
-    setCCauses('');
-    setCSteps('');
-    setCPart('');
-    setCSafety(
-      t(
-        'افصل التيار الكهربائي قبل الفحص.',
-        'Couper l’alimentation avant tout contrôle.',
-        'Disconnect power before inspecting.'
-      )
-    );
-    setShowCodeForm(false);
-  };
-
-  const startEditCode = (c: ErrorCode) => {
-    setEditingCodeId(c.id);
-    setEditingCodeSeverity(c.severity ?? 'warning');
-    setCCode(c.code);
-    setCBrand(c.brandId);
-    setCSeries(c.series ?? '');
-    setCCategory(c.category);
-    setCComponent(c.componentId);
-    setCTitle(c.title);
-    setCSummary(c.summary);
-    setCCauses((c.causes ?? []).join('\n'));
-    setCSteps((c.checkSteps ?? []).join('\n'));
-    setCSafety(c.safetyNote ?? '');
-    setCPart(c.commonPart ?? '');
-    setShowCodeForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cCode.trim() || !cTitle.trim()) return;
-    setSavingCode(true);
-    const payload: CustomCodePayload = {
-      code: cCode.trim().toUpperCase(),
-      brandId: cBrand,
-      series: cSeries.trim() ? cSeries.trim().slice(0, 60) : undefined,
-      category: cCategory,
-      severity: editingCodeId ? editingCodeSeverity : 'warning',
-      componentId: cComponent,
-      title: cTitle.trim(),
-      summary: cSummary.trim() || cTitle.trim(),
-      causes: cCauses
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      checkSteps: cSteps
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      safetyNote:
-        cSafety.trim() ||
-        t(
-          'افصل التيار الكهربائي قبل الفحص.',
-          'Couper l’alimentation avant contrôle.',
-          'Disconnect power before inspecting.'
-        ),
-      commonPart:
-        cPart.trim() || t('حسب الفحص الميداني', 'Selon diagnostic terrain', 'Per field check'),
+  const codeScopeCounts = useMemo(() => {
+    const custom = allCodes.filter((c) => c.isCustom).length;
+    const edited = allCodes.filter((c) => !c.isCustom && c.isOverride).length;
+    return {
+      all: allCodes.length,
+      custom,
+      edited,
+      hidden: hiddenBuiltInCodes.length,
     };
+  }, [allCodes, hiddenBuiltInCodes]);
 
+  const filteredAdminCodes = useMemo(() => {
+    const source =
+      codeScopeFilter === 'hidden'
+        ? hiddenBuiltInCodes
+        : codeScopeFilter === 'custom'
+        ? allCodes.filter((c) => c.isCustom)
+        : codeScopeFilter === 'edited'
+        ? allCodes.filter((c) => !c.isCustom && c.isOverride)
+        : allCodes;
+
+    const q = codeSearch.trim().toLowerCase();
+    return source.filter((raw) => {
+      if (codeBrandFilter !== 'all' && raw.brandId !== codeBrandFilter) return false;
+      if (codeCatFilter !== 'all' && raw.category !== codeCatFilter) return false;
+      if (!q) return true;
+      const loc = getLocalizedErrorCode(raw, lang);
+      const b = brandMap[raw.brandId];
+      return (
+        raw.code.toLowerCase().includes(q) ||
+        raw.title.toLowerCase().includes(q) ||
+        loc.title.toLowerCase().includes(q) ||
+        (raw.series && raw.series.toLowerCase().includes(q)) ||
+        b?.nameAr.toLowerCase().includes(q) ||
+        b?.nameEn.toLowerCase().includes(q)
+      );
+    });
+  }, [allCodes, hiddenBuiltInCodes, codeScopeFilter, codeBrandFilter, codeCatFilter, codeSearch, lang, brandMap]);
+
+  const handleAdminDeleteCode = async (code: ErrorCode) => {
+    if (confirmDeleteCodeId !== code.id) {
+      setConfirmDeleteCodeId(code.id);
+      return;
+    }
+    setBusyCodeId(code.id);
     try {
-      if (editingCodeId) {
-        await onUpdateCustomCode(editingCodeId, payload);
-      } else {
-        await onAddCustomCode(payload);
-      }
-      resetCodeForm();
+      await onDeleteAnyCode(code);
+      setConfirmDeleteCodeId(null);
     } finally {
-      setSavingCode(false);
+      setBusyCodeId(null);
+    }
+  };
+
+  const handleAdminRestoreCode = async (codeId: string) => {
+    setBusyCodeId(codeId);
+    try {
+      await onRestoreCode(codeId);
+    } finally {
+      setBusyCodeId(null);
     }
   };
 
@@ -654,9 +619,9 @@ export function AdminPanel({
           {
             id: 'codes' as AdminTab,
             label: t(
-              `الأكواد المخصصة (${customCodes.length})`,
-              `Codes personnalisés (${customCodes.length})`,
-              `Custom Codes (${customCodes.length})`
+              `جميع الأكواد (${allCodes.length})`,
+              `Tous les codes (${allCodes.length})`,
+              `All Codes (${allCodes.length})`
             ),
             icon: Database,
           },
@@ -1493,27 +1458,25 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* TAB 3: Custom Codes (simplified, no severity labels) */}
+      {/* TAB 3: All Error Codes (built-in + overridden + custom + hidden/restore) */}
       {activeTab === 'codes' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-slate-600 dark:text-slate-400">
               {t(
-                'أي كود تضيفه أو تعدّله هنا يظهر مباشرة لجميع الفنيين داخل الدليل والمخطط.',
-                'Chaque code ajouté ou modifié ici apparaît instantanément pour tous les techniciens.',
-                'Any code added or edited here appears immediately for all technicians.'
+                'يمكنك إضافة أكواد جديدة أو تعديل وإخفاء واستعادة أي كود أساسي أو مخصص في جميع الأقسام.',
+                'Ajoutez, modifiez, masquez ou restaurez n’importe quel code intégré ou personnalisé.',
+                'Add, edit, hide, or restore any built-in or custom error code across all sections.'
               )}
             </p>
             <button
               type="button"
-              onClick={() => {
-                if (showCodeForm && editingCodeId) {
-                  resetCodeForm();
-                } else {
-                  setEditingCodeId(null);
-                  setShowCodeForm((v) => !v);
-                }
-              }}
+              onClick={() =>
+                onOpenCreateCode({
+                  brandId: codeBrandFilter !== 'all' ? codeBrandFilter : undefined,
+                  category: codeCatFilter !== 'all' ? codeCatFilter : undefined,
+                })
+              }
               className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6]"
             >
               <Plus className="h-4 w-4" />
@@ -1521,280 +1484,231 @@ export function AdminPanel({
             </button>
           </div>
 
-          {showCodeForm && (
-            <form
-              onSubmit={handleCodeSubmit}
-              className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0f1724]"
-            >
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {editingCodeId
-                    ? t('تعديل كود العطل', 'Modifier le code erreur', 'Edit custom code')
-                    : t('كود عطل مخصص جديد', 'Nouveau code erreur personnalisé', 'New custom error code')}
-                </h2>
+          {/* Scope Tabs + Search & Brand/Category Filters */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724]">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  {
+                    id: 'all' as CodeScopeFilter,
+                    label: t(
+                      `الكل (${codeScopeCounts.all})`,
+                      `Tous (${codeScopeCounts.all})`,
+                      `All (${codeScopeCounts.all})`
+                    ),
+                  },
+                  {
+                    id: 'custom' as CodeScopeFilter,
+                    label: t(
+                      `مضافة (${codeScopeCounts.custom})`,
+                      `Personnalisés (${codeScopeCounts.custom})`,
+                      `Custom (${codeScopeCounts.custom})`
+                    ),
+                  },
+                  {
+                    id: 'edited' as CodeScopeFilter,
+                    label: t(
+                      `معدّلة (${codeScopeCounts.edited})`,
+                      `Modifiés (${codeScopeCounts.edited})`,
+                      `Edited (${codeScopeCounts.edited})`
+                    ),
+                  },
+                  {
+                    id: 'hidden' as CodeScopeFilter,
+                    label: t(
+                      `مخفية (${codeScopeCounts.hidden})`,
+                      `Masqués (${codeScopeCounts.hidden})`,
+                      `Hidden (${codeScopeCounts.hidden})`
+                    ),
+                  },
+                ] as const
+              ).map((scope) => (
                 <button
+                  key={scope.id}
                   type="button"
-                  onClick={resetCodeForm}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setCodeScopeFilter(scope.id);
+                    setConfirmDeleteCodeId(null);
+                  }}
+                  className={`h-8 shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                    codeScopeFilter === scope.id
+                      ? 'border-[#0b63ce]/40 bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
                 >
-                  <X className="h-4 w-4" />
+                  {scope.label}
                 </button>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('الكود *', 'Code *', 'Code *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={30}
-                    value={cCode}
-                    onChange={(e) => setCCode(e.target.value)}
-                    placeholder={t('مثال: E9', 'Ex. E9', 'e.g. E9')}
-                    className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900 ${
-                      isAr ? 'text-right' : 'text-left'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      {t('الماركة', 'Marque', 'Brand')}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('brands')}
-                      className="text-[11px] font-semibold text-[#0b63ce] hover:underline dark:text-blue-400"
-                    >
-                      {t('+ ماركة جديدة', '+ Nouvelle marque', '+ New brand')}
-                    </button>
-                  </div>
-                  <select
-                    value={cBrand}
-                    onChange={(e) => {
-                      setCBrand(e.target.value);
-                      setCSeries('');
-                    }}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    {brands.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {isAr ? `${b.nameAr} — ${b.nameEn}` : getBrandDisplayName(b, lang)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('السلسلة / Série (اختياري)', 'Série (optionnel)', 'Series (optional)')}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={60}
-                    list="admin-code-series-options"
-                    value={cSeries}
-                    onChange={(e) => setCSeries(e.target.value)}
-                    placeholder={t('مثال: ألفا / Alpha', 'Ex. Alpha', 'e.g. Alpha')}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                  {selectedCodeBrandSeries.length > 0 && (
-                    <datalist id="admin-code-series-options">
-                      {selectedCodeBrandSeries.map((s) => (
-                        <option key={s} value={s} />
-                      ))}
-                    </datalist>
+              ))}
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="relative">
+                <Search
+                  className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ${
+                    isAr ? 'right-3' : 'left-3'
+                  }`}
+                />
+                <input
+                  type="text"
+                  value={codeSearch}
+                  onChange={(e) => setCodeSearch(e.target.value)}
+                  placeholder={t(
+                    'ابحث بالكود أو العنوان...',
+                    'Rechercher un code ou titre...',
+                    'Search code or title...'
                   )}
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('الفئة', 'Catégorie', 'Category')}
-                  </label>
-                  <select
-                    value={cCategory}
-                    onChange={(e) => setCCategory(e.target.value as FaultCategory)}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {getCategoryLabel(c, lang)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('المكون المرتبط بالمخطط', 'Composant lié', 'Related component')}
-                  </label>
-                  <select
-                    value={cComponent}
-                    onChange={(e) => setCComponent(e.target.value as AcComponentId)}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    {AC_COMPONENTS.map((comp) => (
-                      <option key={comp.id} value={comp.id}>
-                        {getComponentLabel(comp, lang)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('القطعة الشائعة', 'Pièce courante', 'Common part')}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={cPart}
-                    onChange={(e) => setCPart(e.target.value)}
-                    placeholder={t('مثال: حساس طرد 50kΩ', 'Ex. Sonde refoulement 50kΩ', 'e.g. 50kΩ discharge sensor')}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('عنوان العطل *', 'Titre de la panne *', 'Fault title *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={160}
-                    value={cTitle}
-                    onChange={(e) => setCTitle(e.target.value)}
-                    placeholder={t(
-                      'مثال: عطل حساس المكثف الخارجي',
-                      'Ex. Défaut sonde condenseur extérieur',
-                      'e.g. Outdoor condenser sensor fault'
-                    )}
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('الشرح الفني', 'Description technique', 'Technical summary')}
-                  </label>
-                  <textarea
-                    rows={2}
-                    maxLength={600}
-                    value={cSummary}
-                    onChange={(e) => setCSummary(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('الأسباب المحتملة (سطر لكل سبب)', 'Causes (une par ligne)', 'Causes (one per line)')}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={cCauses}
-                    onChange={(e) => setCCauses(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('خطوات الفحص (سطر لكل خطوة)', 'Étapes de contrôle (une par ligne)', 'Check steps (one per line)')}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={cSteps}
-                    onChange={(e) => setCSteps(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('تنبيه السلامة', 'Consigne de sécurité', 'Safety note')}
-                  </label>
-                  <textarea
-                    rows={3}
-                    maxLength={300}
-                    value={cSafety}
-                    onChange={(e) => setCSafety(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
+                  className={`h-9 w-full rounded-lg border border-slate-200 bg-slate-50 text-xs dark:border-slate-700 dark:bg-slate-900 ${
+                    isAr ? 'pl-3 pr-9' : 'pl-9 pr-3'
+                  }`}
+                />
               </div>
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={resetCodeForm}
-                  className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                >
-                  {t('إلغاء', 'Annuler', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingCode}
-                  className="h-9 rounded-lg bg-[#0b63ce] px-5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-60"
-                >
-                  {savingCode
-                    ? t('جاري الحفظ...', 'Enregistrement...', 'Saving...')
-                    : editingCodeId
-                    ? t('حفظ التعديلات', 'Mettre à jour le code', 'Update code')
-                    : t('نشر الكود للفنيين', 'Publier le code', 'Publish code')}
-                </button>
-              </div>
-            </form>
-          )}
+
+              <select
+                value={codeBrandFilter}
+                onChange={(e) => setCodeBrandFilter(e.target.value)}
+                className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="all">
+                  {t('جميع الماركات', 'Toutes les marques', 'All brands')}
+                </option>
+                {brands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {isAr ? `${b.nameAr} — ${b.nameEn}` : getBrandDisplayName(b, lang)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={codeCatFilter}
+                onChange={(e) => setCodeCatFilter(e.target.value as 'all' | FaultCategory)}
+                className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="all">
+                  {t('جميع الفئات', 'Toutes les catégories', 'All categories')}
+                </option>
+                {CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {getCategoryLabel(cat, lang)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0f1724]">
-            {customCodes.length === 0 ? (
+            {filteredAdminCodes.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-                {t(
-                  'لم يتم إضافة أكواد مخصصة بعد. جميع الأكواد الأساسية المدمجة متوفرة تلقائياً.',
-                  'Aucun code personnalisé ajouté. Tous les codes intégrés sont déjà disponibles.',
-                  'No custom codes added yet. All built-in codes are already available.'
-                )}
+                {codeScopeFilter === 'hidden'
+                  ? t(
+                      'لا توجد أكواد أساسية مخفية حالياً.',
+                      'Aucun code intégré masqué.',
+                      'No hidden built-in codes right now.'
+                    )
+                  : t(
+                      'لا توجد أكواد مطابقة لعوامل التصفية الحالية.',
+                      'Aucun code ne correspond aux filtres actuels.',
+                      'No codes match your current filters.'
+                    )}
               </div>
             ) : (
               <>
-                {/* Mobile Custom Codes Cards */}
+                {/* Mobile Codes Cards */}
                 <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
-                  {customCodes.map((c) => (
-                    <div key={c.id} className="flex items-start justify-between gap-3 p-4">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="code-ltr rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm font-bold text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400">
-                            {c.code}
-                          </span>
-                        </div>
-                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {c.title}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500 dark:text-slate-400">
-                          <span>{getBrandDisplayName(brandMap[c.brandId], lang, c.brandId)}</span>
-                          {c.series && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-medium text-[#0b63ce] dark:text-blue-400">
-                                {c.series}
+                  {filteredAdminCodes.map((raw) => {
+                    const c = getLocalizedErrorCode(raw, lang);
+                    const isBusy = busyCodeId === raw.id;
+                    const isHidden = codeScopeFilter === 'hidden';
+                    const isConfirming = confirmDeleteCodeId === raw.id;
+                    return (
+                      <div key={raw.id} className="flex items-start justify-between gap-3 p-4">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="code-ltr rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm font-bold text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400">
+                              {raw.code}
+                            </span>
+                            {raw.isCustom ? (
+                              <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                                {t('مضاف', 'Personnalisé', 'Custom')}
                               </span>
+                            ) : raw.isOverride && !isHidden ? (
+                              <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                                {t('معدّل', 'Modifié', 'Edited')}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {c.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span>{getBrandDisplayName(brandMap[raw.brandId], lang, raw.brandId)}</span>
+                            {raw.series && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-medium text-[#0b63ce] dark:text-blue-400">
+                                  {raw.series}
+                                </span>
+                              </>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span>{getCategoryLabel(CATEGORY_MAP[raw.category], lang, raw.category)}</span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {isHidden ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleAdminRestoreCode(raw.id)}
+                              className="inline-flex h-9 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-3 text-xs font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-300"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {t('استعادة', 'Restaurer', 'Restore')}
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => onOpenEditCode(raw)}
+                                aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:border-slate-700 dark:hover:bg-blue-950/30"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              {!raw.isCustom && raw.isOverride && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleAdminRestoreCode(raw.id)}
+                                  aria-label={t('استعادة الأصلي', 'Restaurer l’origine', 'Restore default')}
+                                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                                >
+                                  <RotateCcw className="h-4 w-4" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleAdminDeleteCode(raw)}
+                                aria-label={
+                                  raw.isCustom
+                                    ? t('حذف الكود', 'Supprimer le code', 'Delete code')
+                                    : t('إخفاء الكود', 'Masquer le code', 'Hide code')
+                                }
+                                className={`flex h-9 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                                  isConfirming
+                                    ? 'border-red-600 bg-red-600 text-white'
+                                    : 'border-slate-200 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30'
+                                }`}
+                              >
+                                {isConfirming ? t('تأكيد', 'OK', 'OK') : <Trash2 className="h-4 w-4" />}
+                              </button>
                             </>
                           )}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEditCode(c)}
-                          aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:border-slate-700 dark:hover:bg-blue-950/30"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteCustomCode(c.id)}
-                          aria-label={t('حذف الكود المخصص', 'Supprimer le code personnalisé', 'Delete custom code')}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:hover:bg-red-950/30"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Desktop Table */}
@@ -1803,50 +1717,116 @@ export function AdminPanel({
                     <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                       <tr>
                         <th className="px-4 py-3 font-semibold">{t('الكود', 'Code', 'Code')}</th>
-                        <th className="px-4 py-3 font-semibold">{t('الماركة', 'Marque', 'Brand')}</th>
+                        <th className="px-4 py-3 font-semibold">{t('الماركة / الفئة', 'Marque / Catégorie', 'Brand / Category')}</th>
                         <th className="px-4 py-3 font-semibold">{t('العنوان', 'Titre', 'Title')}</th>
+                        <th className="px-4 py-3 font-semibold">{t('الحالة', 'Source', 'Source')}</th>
                         <th className="px-4 py-3 font-semibold">{t('إجراءات', 'Actions', 'Actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {customCodes.map((c) => (
-                        <tr key={c.id}>
-                          <td className="code-ltr px-4 py-3 font-bold text-[#0b63ce] dark:text-blue-400">
-                            {c.code}
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <div className="font-medium text-slate-800 dark:text-slate-200">
-                              {getBrandDisplayName(brandMap[c.brandId], lang, c.brandId)}
-                            </div>
-                            {c.series && (
-                              <div className="text-[11px] text-[#0b63ce] dark:text-blue-400">
-                                {c.series}
+                      {filteredAdminCodes.map((raw) => {
+                        const c = getLocalizedErrorCode(raw, lang);
+                        const isBusy = busyCodeId === raw.id;
+                        const isHidden = codeScopeFilter === 'hidden';
+                        const isConfirming = confirmDeleteCodeId === raw.id;
+                        return (
+                          <tr key={raw.id} className="align-middle">
+                            <td className="code-ltr whitespace-nowrap px-4 py-3 font-bold text-[#0b63ce] dark:text-blue-400">
+                              {raw.code}
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                              <div className="font-medium text-slate-800 dark:text-slate-200">
+                                {getBrandDisplayName(brandMap[raw.brandId], lang, raw.brandId)}
+                                {raw.series ? ` · ${raw.series}` : ''}
                               </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 font-medium">{c.title}</td>
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => startEditCode(c)}
-                                aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
-                                className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/30"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onDeleteCustomCode(c.id)}
-                                aria-label={t('حذف الكود المخصص', 'Supprimer le code personnalisé', 'Delete custom code')}
-                                className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {getCategoryLabel(CATEGORY_MAP[raw.category], lang, raw.category)}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                              {c.title}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs">
+                              {isHidden ? (
+                                <span className="font-semibold text-red-600 dark:text-red-400">
+                                  {t('مخفي', 'Masqué', 'Hidden')}
+                                </span>
+                              ) : raw.isCustom ? (
+                                <span className="font-semibold text-teal-700 dark:text-teal-400">
+                                  {t('مضاف', 'Personnalisé', 'Custom')}
+                                </span>
+                              ) : raw.isOverride ? (
+                                <span className="font-semibold text-amber-700 dark:text-amber-400">
+                                  {t('معدّل', 'Modifié', 'Edited')}
+                                </span>
+                              ) : (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  {t('أساسي', 'Intégré', 'Built-in')}
+                                </span>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              {isHidden ? (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleAdminRestoreCode(raw.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-300"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  {t('استعادة', 'Restaurer', 'Restore')}
+                                </button>
+                              ) : (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => onOpenEditCode(raw)}
+                                    aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                    className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/30"
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                  {!raw.isCustom && raw.isOverride && (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => void handleAdminRestoreCode(raw.id)}
+                                      title={t('استعادة النسخة الأصلية', 'Restaurer l’origine', 'Restore default')}
+                                      aria-label={t('استعادة الأصلي', 'Restaurer l’origine', 'Restore default')}
+                                      className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                    >
+                                      <RotateCcw className="h-4 w-4" />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleAdminDeleteCode(raw)}
+                                    title={
+                                      raw.isCustom
+                                        ? t('حذف الكود', 'Supprimer', 'Delete')
+                                        : t('إخفاء الكود', 'Masquer', 'Hide')
+                                    }
+                                    aria-label={
+                                      raw.isCustom
+                                        ? t('حذف الكود', 'Supprimer le code', 'Delete code')
+                                        : t('إخفاء الكود', 'Masquer le code', 'Hide code')
+                                    }
+                                    className={`flex h-8 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors ${
+                                      isConfirming
+                                        ? 'bg-red-600 text-white'
+                                        : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30'
+                                    }`}
+                                  >
+                                    {isConfirming ? t('تأكيد', 'OK', 'OK') : <Trash2 className="h-4 w-4" />}
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

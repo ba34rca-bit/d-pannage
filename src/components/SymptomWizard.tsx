@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RotateCcw, CheckCircle2, Pencil } from 'lucide-react';
 import { SYMPTOM_FLOWS, type SymptomFlow, type SymptomOption, type SymptomOutcome } from '../data/symptoms';
 import { SYMPTOM_FLOWS_FR } from '../data/symptomsFr';
 import { SYMPTOM_FLOWS_EN } from '../data/symptomsEn';
@@ -13,6 +13,8 @@ interface SymptomWizardProps {
   errorCodes: ErrorCode[];
   brandMap?: Record<string, Brand>;
   onSelectCode: (code: ErrorCode) => void;
+  isAdmin?: boolean;
+  onEditCode?: (code: ErrorCode) => void;
 }
 
 interface HistoryStep {
@@ -24,6 +26,8 @@ export function SymptomWizard({
   errorCodes,
   brandMap = BRAND_MAP,
   onSelectCode,
+  isAdmin = false,
+  onEditCode,
 }: SymptomWizardProps) {
   const { lang, dir, t } = useLanguage();
   const flows = lang === 'fr' ? SYMPTOM_FLOWS_FR : lang === 'en' ? SYMPTOM_FLOWS_EN : SYMPTOM_FLOWS;
@@ -218,11 +222,18 @@ export function SymptomWizard({
                       {relatedCodes.map((raw) => {
                         const code = getLocalizedErrorCode(raw, lang);
                         return (
-                          <button
+                          <div
                             key={raw.id}
-                            type="button"
+                            role="button"
+                            tabIndex={0}
                             onClick={() => onSelectCode(raw)}
-                            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSelectCode(raw);
+                              }
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
                           >
                             <div className="flex min-w-0 items-center gap-3">
                               <span className="code-ltr w-14 shrink-0 text-left font-bold text-[#0b63ce] dark:text-blue-400">
@@ -238,8 +249,23 @@ export function SymptomWizard({
                                 </div>
                               </div>
                             </div>
-                            <ForwardArrow className="h-4 w-4 shrink-0 text-slate-400" />
-                          </button>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {isAdmin && onEditCode && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditCode(raw);
+                                  }}
+                                  aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                  className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-[#0b63ce] dark:border-slate-700 dark:hover:bg-blue-950/40"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <ForwardArrow className="h-4 w-4 shrink-0 text-slate-400" />
+                            </div>
+                          </div>
                         );
                       })}
                     </div>

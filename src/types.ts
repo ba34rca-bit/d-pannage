@@ -59,6 +59,8 @@ export interface ErrorCode {
   commonPart: string;
   ledBlink?: string;
   isCustom?: boolean;
+  isOverride?: boolean;
+  isDeleted?: boolean;
 }
 
 export interface ServiceLogEntry {

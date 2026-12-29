@@ -280,6 +280,16 @@
           "type": "string",
           "maxLength": 60
         },
+        "ledBlink": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "isOverride": {
+          "type": "boolean"
+        },
+        "isDeleted": {
+          "type": "boolean"
+        },
         "createdBy": {
           "type": "string",
           "maxLength": 128
