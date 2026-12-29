@@ -2,6 +2,15 @@ import type { Brand, CategoryMeta, ComponentMeta, SeverityLevel } from '../types
 
 export const BRANDS: Brand[] = [
   {
+    id: 'condor',
+    nameAr: 'كوندور',
+    nameEn: 'Condor',
+    origin: 'الجزائر',
+    commonTypes: ['إنفرتر', 'سبليت'],
+    codeFormatHint: 'EH / EC / EL / PC / dF / SC',
+    series: ['Alpha'],
+  },
+  {
     id: 'lg',
     nameAr: 'إل جي',
     nameEn: 'LG',
