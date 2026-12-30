@@ -66,6 +66,7 @@ export function ErrorCodeDetail({
   const category = CATEGORY_MAP[code.category];
   const brandLabel = getBrandDisplayName(brand, lang, code.brandId);
   const seriesLabel = code.series?.trim() || '';
+  const modelLabel = code.model?.trim() || '';
   const categoryLabel = getCategoryLabel(category, lang, code.category);
 
   const completedCount = checkedSteps.length;
@@ -73,10 +74,11 @@ export function ErrorCodeDetail({
   const progressPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
 
   const handleCopySummary = () => {
+    const scopeLine = [brandLabel, seriesLabel, modelLabel].filter(Boolean).join(' — ');
     const text =
       lang === 'fr'
         ? [
-            `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] Code erreur : ${code.code}`,
+            `[${scopeLine}] Code erreur : ${code.code}`,
             `Titre : ${code.title}`,
             `Catégorie : ${categoryLabel}`,
             `Description : ${code.summary}`,
@@ -86,7 +88,7 @@ export function ErrorCodeDetail({
           ].join('\n')
         : lang === 'en'
         ? [
-            `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] Error code: ${code.code}`,
+            `[${scopeLine}] Error code: ${code.code}`,
             `Title: ${code.title}`,
             `Category: ${categoryLabel}`,
             `Summary: ${code.summary}`,
@@ -95,7 +97,7 @@ export function ErrorCodeDetail({
             `Safety: ${code.safetyNote}`,
           ].join('\n')
         : [
-            `[${brandLabel}${seriesLabel ? ` — ${seriesLabel}` : ''}] كود العطل: ${code.code}`,
+            `[${scopeLine}] كود العطل: ${code.code}`,
             `العنوان: ${code.title}`,
             `التصنيف: ${categoryLabel}`,
             `الشرح: ${code.summary}`,
@@ -141,6 +143,14 @@ export function ErrorCodeDetail({
                   <span aria-hidden="true">·</span>
                   <span className="font-semibold text-[#0b63ce] dark:text-blue-400">
                     {t(`السلسلة: ${seriesLabel}`, `Série : ${seriesLabel}`, `Series: ${seriesLabel}`)}
+                  </span>
+                </>
+              )}
+              {modelLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="code-ltr rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    {modelLabel}
                   </span>
                 </>
               )}

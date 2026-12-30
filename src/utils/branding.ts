@@ -104,6 +104,48 @@ export function getSafeSeriesLogoUrl(
   return isSafeMediaUrl(direct) ? direct.trim() : null;
 }
 
+export function sanitizeModelList(raw: unknown, maxItems = 40): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= maxItems) break;
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().slice(0, 80);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+export function sanitizeSeriesModels(raw: unknown): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (Object.keys(out).length >= 30) break;
+    const normKey = normalizeSeriesKey(key);
+    if (!normKey) continue;
+    const list = sanitizeModelList(value, 40);
+    if (list.length > 0) {
+      out[normKey] = list;
+    }
+  }
+  return out;
+}
+
+export function getSeriesModels(
+  brand: { seriesModels?: Record<string, string[]> } | undefined | null,
+  seriesName: string | undefined | null
+): string[] {
+  if (!brand?.seriesModels || !seriesName) return [];
+  const key = normalizeSeriesKey(seriesName);
+  return sanitizeModelList(brand.seriesModels[key] ?? brand.seriesModels[seriesName.trim()] ?? []);
+}
+
 export function cToF(tempC: number): number {
   return tempC * 1.8 + 32;
 }

@@ -129,7 +129,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'code', 'brandId', 'category', 'severity', 'componentId',
           'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
-          'commonPart', 'series', 'ledBlink', 'isOverride', 'isDeleted',
+          'commonPart', 'series', 'model', 'ledBlink', 'isOverride', 'isDeleted',
           'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 30
@@ -148,6 +148,7 @@ service cloud.firestore {
         && data.safetyNote is string && data.safetyNote.size() <= 300
         && data.commonPart is string && data.commonPart.size() <= 120
         && isOptString(data, 'series', 60)
+        && isOptString(data, 'model', 80)
         && isOptString(data, 'ledBlink', 100)
         && (!('isOverride' in data) || data.isOverride is bool)
         && (!('isDeleted' in data) || data.isDeleted is bool)
@@ -163,7 +164,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series',
-          'logoUrl', 'seriesLogos',
+          'logoUrl', 'seriesLogos', 'models', 'seriesModels',
           'isOverride', 'isDeleted',
           'createdBy', 'createdAt', 'updatedAt'
         ])
@@ -176,6 +177,8 @@ service cloud.firestore {
         && (data.series.size() == 0 || (data.series[0] is string && data.series[0].size() >= 1 && data.series[0].size() <= 60))
         && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000 && data.logoUrl.matches('^$|^/$|^/[^/].*|^https?://.+')))
         && (!('seriesLogos' in data) || (data.seriesLogos is map && data.seriesLogos.size() <= 30))
+        && (!('models' in data) || (data.models is list && data.models.size() <= 40 && (data.models.size() == 0 || (data.models[0] is string && data.models[0].size() >= 1 && data.models[0].size() <= 80))))
+        && (!('seriesModels' in data) || (data.seriesModels is map && data.seriesModels.size() <= 30))
         && (!('isOverride' in data) || data.isOverride is bool)
         && (!('isDeleted' in data) || data.isDeleted is bool)
         && isValidId(data.createdBy)
@@ -330,7 +333,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'code', 'brandId', 'category', 'severity', 'componentId',
           'title', 'summary', 'causes', 'checkSteps', 'safetyNote',
-          'commonPart', 'series', 'ledBlink', 'isOverride', 'isDeleted', 'updatedAt'
+          'commonPart', 'series', 'model', 'ledBlink', 'isOverride', 'isDeleted', 'updatedAt'
         ]);
 
       allow delete: if isAdmin() && isValidId(codeId);
@@ -357,7 +360,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'nameAr', 'nameEn', 'origin', 'codeFormatHint', 'series',
-          'logoUrl', 'seriesLogos',
+          'logoUrl', 'seriesLogos', 'models', 'seriesModels',
           'isOverride', 'isDeleted', 'updatedAt'
         ]);
 

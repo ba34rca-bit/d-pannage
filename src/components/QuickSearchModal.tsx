@@ -53,6 +53,7 @@ export function QuickSearchModal({
           raw.code.toLowerCase().includes(q) ||
           raw.title.toLowerCase().includes(q) ||
           (raw.series && raw.series.toLowerCase().includes(q)) ||
+          (raw.model && raw.model.toLowerCase().includes(q)) ||
           loc.title.toLowerCase().includes(q) ||
           loc.summary.toLowerCase().includes(q) ||
           brand?.nameAr.toLowerCase().includes(q) ||
@@ -138,6 +139,14 @@ export function QuickSearchModal({
                           <>
                             <span aria-hidden="true">·</span>
                             <span>{raw.series}</span>
+                          </>
+                        )}
+                        {raw.model && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="code-ltr font-medium text-slate-700 dark:text-slate-300">
+                              {raw.model}
+                            </span>
                           </>
                         )}
                         <span aria-hidden="true">·</span>

@@ -34,6 +34,8 @@ export interface Brand {
   series?: string[];
   logoUrl?: string;
   seriesLogos?: Record<string, string>;
+  models?: string[];
+  seriesModels?: Record<string, string[]>;
   isCustom?: boolean;
   isOverride?: boolean;
   isDeleted?: boolean;
@@ -50,6 +52,7 @@ export interface ErrorCode {
   code: string;
   brandId: string;
   series?: string;
+  model?: string;
   category: FaultCategory;
   severity: SeverityLevel;
   componentId: AcComponentId;

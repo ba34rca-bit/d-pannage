@@ -280,6 +280,10 @@
           "type": "string",
           "maxLength": 60
         },
+        "model": {
+          "type": "string",
+          "maxLength": 80
+        },
         "ledBlink": {
           "type": "string",
           "maxLength": 100
@@ -351,6 +355,12 @@
           "maxLength": 1000
         },
         "seriesLogos": {
+          "type": "object"
+        },
+        "models": {
+          "type": "array"
+        },
+        "seriesModels": {
           "type": "object"
         },
         "isOverride": {

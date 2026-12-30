@@ -41,6 +41,7 @@ import {
   SlidersHorizontal,
   Stethoscope,
   Sun,
+  Tag,
   X,
 } from 'lucide-react';
 import type {
@@ -99,9 +100,12 @@ import {
   getSafeHeroImageUrl,
   getSafeLogoUrl,
   getSafeSeriesLogoUrl,
+  getSeriesModels,
   isSafeMediaUrl,
   normalizeSeriesKey,
+  sanitizeModelList,
   sanitizeSeriesLogos,
+  sanitizeSeriesModels,
 } from './utils/branding';
 
 const DEFAULT_SETTINGS: PublicSettings = {
@@ -205,6 +209,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
+  const [modelFilter, setModelFilter] = useState<string>('all');
   const [browseStep, setBrowseStep] = useState<'brands' | 'series' | 'codes'>('brands');
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
@@ -220,6 +225,7 @@ export default function App() {
     targetCode: ErrorCode | null;
     presetBrandId?: string;
     presetSeries?: string;
+    presetModel?: string;
     presetComponentId?: AcComponentId;
     presetCategory?: FaultCategory;
   }>({
@@ -264,6 +270,8 @@ export default function App() {
           series: override.series ?? b.series ?? [],
           logoUrl: override.logoUrl ?? b.logoUrl,
           seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
+          models: sanitizeModelList(override.models ?? b.models),
+          seriesModels: sanitizeSeriesModels(override.seriesModels ?? b.seriesModels),
           isCustom: false,
           isOverride: true,
           isDeleted: true,
@@ -278,6 +286,8 @@ export default function App() {
           series: override.series ?? [],
           logoUrl: override.logoUrl ?? b.logoUrl,
           seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
+          models: sanitizeModelList(override.models ?? b.models),
+          seriesModels: sanitizeSeriesModels(override.seriesModels ?? b.seriesModels),
           isCustom: false,
           isOverride: true,
           isDeleted: false,
@@ -609,6 +619,8 @@ export default function App() {
               : [],
             logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl : undefined,
             seriesLogos: sanitizeSeriesLogos(data.seriesLogos),
+            models: sanitizeModelList(data.models),
+            seriesModels: sanitizeSeriesModels(data.seriesModels),
             isCustom: data.isOverride ? false : true,
             isOverride: Boolean(data.isOverride),
             isDeleted: Boolean(data.isDeleted),
@@ -638,6 +650,7 @@ export default function App() {
             code: data.code ?? '',
             brandId: data.brandId ?? 'lg',
             series: typeof data.series === 'string' && data.series.trim() ? data.series.trim() : undefined,
+            model: typeof data.model === 'string' && data.model.trim() ? data.model.trim() : undefined,
             category: (data.category ?? 'sensors') as FaultCategory,
             severity: (data.severity ?? 'warning') as SeverityLevel,
             componentId: (data.componentId ?? 'indoor_pcb') as AcComponentId,
@@ -1052,6 +1065,8 @@ export default function App() {
     series: string[];
     logoUrl?: string;
     seriesLogos?: Record<string, string>;
+    models?: string[];
+    seriesModels?: Record<string, string[]>;
   }): Promise<string | void> => {
     if (!profile) return;
     const rawSlug = (payload.id || payload.nameEn || payload.nameAr)
@@ -1074,6 +1089,8 @@ export default function App() {
     const rawLogo = (payload.logoUrl ?? '').trim().slice(0, 1000);
     const cleanLogoUrl = rawLogo && isSafeMediaUrl(rawLogo) ? rawLogo : '';
     const cleanSeriesLogos = sanitizeSeriesLogos(payload.seriesLogos);
+    const cleanModels = sanitizeModelList(payload.models, 40);
+    const cleanSeriesModels = sanitizeSeriesModels(payload.seriesModels);
 
     try {
       const existingSnap = await getDoc(docRef);
@@ -1087,6 +1104,8 @@ export default function App() {
           series: cleanSeries,
           logoUrl: cleanLogoUrl,
           seriesLogos: cleanSeriesLogos,
+          models: cleanModels,
+          seriesModels: cleanSeriesModels,
           isOverride,
           isDeleted: false,
           updatedAt: serverTimestamp(),
@@ -1100,6 +1119,8 @@ export default function App() {
           series: cleanSeries,
           logoUrl: cleanLogoUrl,
           seriesLogos: cleanSeriesLogos,
+          models: cleanModels,
+          seriesModels: cleanSeriesModels,
           isOverride,
           isDeleted: false,
           createdBy: profile.uid,
@@ -1131,6 +1152,8 @@ export default function App() {
           series: (brand.series ?? []).map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 30),
           logoUrl: rawLogo && isSafeMediaUrl(rawLogo) ? rawLogo : '',
           seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+          models: sanitizeModelList(brand.models),
+          seriesModels: sanitizeSeriesModels(brand.seriesModels),
           isOverride: true,
           isDeleted: true,
         };
@@ -1182,6 +1205,8 @@ export default function App() {
       series: [...current, clean],
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: sanitizeModelList(brand.models),
+      seriesModels: sanitizeSeriesModels(brand.seriesModels),
     });
   };
 
@@ -1190,7 +1215,10 @@ export default function App() {
       (s) => s.trim().toLowerCase() !== seriesName.trim().toLowerCase()
     );
     const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
-    delete nextLogos[normalizeSeriesKey(seriesName)];
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    const key = normalizeSeriesKey(seriesName);
+    delete nextLogos[key];
+    delete nextSeriesModels[key];
     await handleSaveBrand({
       id: brand.id,
       nameAr: brand.nameAr,
@@ -1200,6 +1228,8 @@ export default function App() {
       series: next,
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: nextLogos,
+      models: sanitizeModelList(brand.models),
+      seriesModels: nextSeriesModels,
     });
   };
 
@@ -1213,6 +1243,8 @@ export default function App() {
       series: brand.series ?? [],
       logoUrl,
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: sanitizeModelList(brand.models),
+      seriesModels: sanitizeSeriesModels(brand.seriesModels),
     });
   };
 
@@ -1234,6 +1266,94 @@ export default function App() {
       series: brand.series ?? [],
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: nextLogos,
+      models: sanitizeModelList(brand.models),
+      seriesModels: sanitizeSeriesModels(brand.seriesModels),
+    });
+  };
+
+  const handleAddBrandModel = async (brand: Brand, modelInput: string) => {
+    const additions = modelInput
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (additions.length === 0) return;
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: sanitizeModelList([...(brand.models ?? []), ...additions], 40),
+      seriesModels: sanitizeSeriesModels(brand.seriesModels),
+    });
+  };
+
+  const handleRemoveBrandModel = async (brand: Brand, modelName: string) => {
+    const nextModels = sanitizeModelList(brand.models).filter(
+      (m) => m.toLowerCase() !== modelName.toLowerCase()
+    );
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: nextModels,
+      seriesModels: sanitizeSeriesModels(brand.seriesModels),
+    });
+  };
+
+  const handleAddSeriesModel = async (brand: Brand, seriesName: string, modelInput: string) => {
+    const additions = modelInput
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (additions.length === 0) return;
+    const key = normalizeSeriesKey(seriesName);
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    nextSeriesModels[key] = sanitizeModelList([...(nextSeriesModels[key] ?? []), ...additions], 40);
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: sanitizeModelList(brand.models),
+      seriesModels: nextSeriesModels,
+    });
+  };
+
+  const handleRemoveSeriesModel = async (brand: Brand, seriesName: string, modelName: string) => {
+    const key = normalizeSeriesKey(seriesName);
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    const filtered = (nextSeriesModels[key] ?? []).filter(
+      (m) => m.toLowerCase() !== modelName.toLowerCase()
+    );
+    if (filtered.length > 0) {
+      nextSeriesModels[key] = filtered;
+    } else {
+      delete nextSeriesModels[key];
+    }
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: sanitizeModelList(brand.models),
+      seriesModels: nextSeriesModels,
     });
   };
 
@@ -1242,6 +1362,7 @@ export default function App() {
     (presets?: {
       brandId?: string;
       series?: string;
+      model?: string;
       componentId?: AcComponentId;
       category?: FaultCategory;
     }) => {
@@ -1252,6 +1373,7 @@ export default function App() {
         targetCode: null,
         presetBrandId: presets?.brandId,
         presetSeries: presets?.series,
+        presetModel: presets?.model,
         presetComponentId: presets?.componentId,
         presetCategory: presets?.category,
       });
@@ -1292,6 +1414,7 @@ export default function App() {
       safetyNote: payload.safetyNote.slice(0, 300),
       commonPart: payload.commonPart.slice(0, 120),
       series: payload.series && payload.series.trim() ? payload.series.trim().slice(0, 60) : '',
+      model: payload.model && payload.model.trim() ? payload.model.trim().slice(0, 80) : '',
       ledBlink: payload.ledBlink && payload.ledBlink.trim() ? payload.ledBlink.trim().slice(0, 100) : '',
     };
 
@@ -1601,10 +1724,34 @@ export default function App() {
     return { seriesCodeCounts: counts, unassignedCountForActiveBrand: unassigned };
   }, [brandFilter, allErrorCodes]);
 
+  // Available AC models for the current brand / series view (brand models + series models + models attached to codes)
+  const availableModelsForScope = useMemo(() => {
+    if (brandFilter === 'all') return [];
+    const b = brandMap[brandFilter];
+    if (!b) return [];
+    const fromBrand = sanitizeModelList(b.models);
+    const fromSeries =
+      seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+        ? getSeriesModels(b, seriesFilter)
+        : [];
+    const fromCodes = allErrorCodes
+      .filter((c) => {
+        if (c.brandId !== brandFilter) return false;
+        if (seriesFilter === GENERAL_SERIES_KEY) return !(c.series ?? '').trim();
+        if (seriesFilter !== 'all') {
+          return (c.series ?? '').trim().toLowerCase() === seriesFilter.toLowerCase();
+        }
+        return true;
+      })
+      .map((c) => (c.model ?? '').trim())
+      .filter(Boolean);
+    return sanitizeModelList([...fromSeries, ...fromBrand, ...fromCodes], 80);
+  }, [brandFilter, seriesFilter, brandMap, allErrorCodes]);
+
   // Filtered Error Codes
-  const filteredCodes = useMemo(() => {
+  const { filteredCodes, modelFilterFellBackToGeneral } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allErrorCodes.filter((item) => {
+    const base = allErrorCodes.filter((item) => {
       if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
       if (seriesFilter === GENERAL_SERIES_KEY) {
         if ((item.series ?? '').trim().length > 0) return false;
@@ -1625,6 +1772,7 @@ export default function App() {
         item.code.toLowerCase().includes(q) ||
         item.title.toLowerCase().includes(q) ||
         (item.series && item.series.toLowerCase().includes(q)) ||
+        (item.model && item.model.toLowerCase().includes(q)) ||
         loc.title.toLowerCase().includes(q) ||
         item.summary.toLowerCase().includes(q) ||
         loc.summary.toLowerCase().includes(q) ||
@@ -1635,12 +1783,28 @@ export default function App() {
         getCategoryLabel(cat, lang).toLowerCase().includes(q)
       );
     });
+
+    if (modelFilter !== 'all') {
+      const mKey = modelFilter.trim().toLowerCase();
+      const exactMatches = base.filter((item) => (item.model ?? '').trim().toLowerCase() === mKey);
+      if (exactMatches.length > 0) {
+        return { filteredCodes: exactMatches, modelFilterFellBackToGeneral: false };
+      }
+      // No dedicated codes assigned to this exact model yet — show general codes for this brand/series
+      return {
+        filteredCodes: base.filter((item) => !(item.model ?? '').trim()),
+        modelFilterFellBackToGeneral: true,
+      };
+    }
+
+    return { filteredCodes: base, modelFilterFellBackToGeneral: false };
   }, [
     allErrorCodes,
     brandMap,
     searchQuery,
     brandFilter,
     seriesFilter,
+    modelFilter,
     categoryFilter,
     onlyBookmarks,
     bookmarks,
@@ -1845,7 +2009,7 @@ export default function App() {
     setModalCodeId(null);
     setLogPrefill({
       brandId: errorCode.brandId,
-      series: errorCode.series,
+      series: errorCode.model || (modelFilter !== 'all' ? modelFilter : undefined) || errorCode.series,
       code: errorCode.code,
       diagnosis: errorCode.title,
     });
@@ -1867,6 +2031,7 @@ export default function App() {
   const handleEnterBrand = (id: string) => {
     setBrandFilter(id);
     setSeriesFilter('all');
+    setModelFilter('all');
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -1880,6 +2045,17 @@ export default function App() {
 
   const handleEnterSeries = (seriesKey: string) => {
     setSeriesFilter(seriesKey);
+    setModelFilter('all');
+    setSearchQuery('');
+    setCategoryFilter('all');
+    setOnlyBookmarks(false);
+    setBrowseStep('codes');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleEnterModel = (seriesKey: string | null, modelName: string) => {
+    setSeriesFilter(seriesKey ?? 'all');
+    setModelFilter(modelName);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -1891,6 +2067,7 @@ export default function App() {
     setBrowseStep('brands');
     setBrandFilter('all');
     setSeriesFilter('all');
+    setModelFilter('all');
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -1900,6 +2077,7 @@ export default function App() {
   const handleBackFromCodes = () => {
     if (activeBrand && (seriesByBrand[activeBrand.id]?.length ?? 0) > 0 && !onlyBookmarks) {
       setSeriesFilter('all');
+      setModelFilter('all');
       setSearchQuery('');
       setCategoryFilter('all');
       setBrowseStep('series');
@@ -1912,6 +2090,7 @@ export default function App() {
   const handleResetFilters = () => {
     setSearchQuery('');
     setCategoryFilter('all');
+    setModelFilter('all');
     setOnlyBookmarks(false);
     if (browseStep !== 'codes') {
       setSeriesFilter('all');
@@ -1923,7 +2102,7 @@ export default function App() {
     searchQuery.trim() !== '' || categoryFilter !== 'all' || onlyBookmarks;
 
   const hasActiveFilters =
-    isDirectSearchOrFilter || brandFilter !== 'all' || seriesFilter !== 'all';
+    isDirectSearchOrFilter || brandFilter !== 'all' || seriesFilter !== 'all' || modelFilter !== 'all';
 
   const activeBrand = brandFilter !== 'all' ? brandMap[brandFilter] : undefined;
   const activeBrandHasSeries = Boolean(activeBrand && (seriesByBrand[activeBrand.id]?.length ?? 0) > 0);
@@ -2150,11 +2329,16 @@ export default function App() {
                 isAdmin={isAdmin}
                 onBackToBrands={handleBackToBrands}
                 onSelectSeries={handleEnterSeries}
+                onSelectModel={handleEnterModel}
                 onAddSeries={handleQuickAddSeries}
                 onRemoveSeries={handleQuickRemoveSeries}
                 onDeleteBrand={handleDeleteAnyBrand}
                 onUpdateBrandLogo={handleUpdateBrandLogo}
                 onUpdateSeriesLogo={handleUpdateSeriesLogo}
+                onAddBrandModel={handleAddBrandModel}
+                onRemoveBrandModel={handleRemoveBrandModel}
+                onAddSeriesModel={handleAddSeriesModel}
+                onRemoveSeriesModel={handleRemoveSeriesModel}
               />
             </div>
           )}
@@ -2270,6 +2454,7 @@ export default function App() {
                               seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
                                 ? seriesFilter
                                 : undefined,
+                            model: modelFilter !== 'all' ? modelFilter : undefined,
                             category: categoryFilter !== 'all' ? categoryFilter : undefined,
                           })
                         }
@@ -2401,6 +2586,71 @@ export default function App() {
                       </button>
                     )}
                   </div>
+
+                  {/* Optional AC Model Selector Bar (for precise model diagnostics) */}
+                  {availableModelsForScope.length > 0 && (
+                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                      <span className="inline-flex shrink-0 items-center gap-1 pe-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        <Tag className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
+                        {t('الموديل:', 'Modèle :', 'Model:')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setModelFilter('all')}
+                        className={`min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                          modelFilter === 'all'
+                            ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        {t('كل الموديلات', 'Tous', 'All models')}
+                      </button>
+                      {availableModelsForScope.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setModelFilter(modelFilter === m ? 'all' : m)}
+                          className={`code-ltr min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                            modelFilter.toLowerCase() === m.toLowerCase()
+                              ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {modelFilter !== 'all' && modelFilterFellBackToGeneral && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-blue-50/60 px-3 py-2 text-xs text-[#0b63ce] dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300">
+                      <span>
+                        {t(
+                          `لا توجد أكواد مخصصة حصرياً للموديل «${modelFilter}» بعد — يتم عرض الأكواد العامة المتوافقة مع هذه الماركة/السلسلة.`,
+                          `Aucun code dédié au modèle « ${modelFilter} » — affichage des codes généraux compatibles.`,
+                          `No codes dedicated exclusively to model “${modelFilter}” yet — showing compatible general codes.`
+                        )}
+                      </span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCreateCodeModal({
+                              brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                              series:
+                                seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                  ? seriesFilter
+                                  : undefined,
+                              model: modelFilter,
+                            })
+                          }
+                          className="shrink-0 font-bold underline"
+                        >
+                          {t('إضافة كود لهذا الموديل', 'Ajouter un code', 'Add code for model')}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Results Section */}
@@ -2437,6 +2687,7 @@ export default function App() {
                                 seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
                                   ? seriesFilter
                                   : undefined,
+                              model: modelFilter !== 'all' ? modelFilter : undefined,
                               category: categoryFilter !== 'all' ? categoryFilter : undefined,
                             })
                           }
@@ -2515,6 +2766,14 @@ export default function App() {
                                     <span aria-hidden="true">·</span>
                                     <span className="font-semibold text-[#0b63ce] dark:text-blue-400">
                                       {raw.series}
+                                    </span>
+                                  </>
+                                )}
+                                {raw.model && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="code-ltr rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                      {raw.model}
                                     </span>
                                   </>
                                 )}
@@ -2627,6 +2886,14 @@ export default function App() {
                                         <span aria-hidden="true">·</span>
                                         <span className="font-medium text-slate-700 dark:text-slate-300">
                                           {raw.series}
+                                        </span>
+                                      </>
+                                    )}
+                                    {raw.model && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="code-ltr rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                          {raw.model}
                                         </span>
                                       </>
                                     )}
@@ -2923,6 +3190,7 @@ export default function App() {
           initialCode={codeEditorState.targetCode}
           presetBrandId={codeEditorState.presetBrandId}
           presetSeries={codeEditorState.presetSeries}
+          presetModel={codeEditorState.presetModel}
           presetComponentId={codeEditorState.presetComponentId}
           presetCategory={codeEditorState.presetCategory}
           brands={allBrands}

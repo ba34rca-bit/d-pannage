@@ -44,9 +44,12 @@ import {
   DEFAULT_WEBSITE_HOST,
   PRESET_BANNER_IMAGES,
   getSafeSeriesLogoUrl,
+  getSeriesModels,
   isSafeMediaUrl,
   normalizeSeriesKey,
+  sanitizeModelList,
   sanitizeSeriesLogos,
+  sanitizeSeriesModels,
 } from '../utils/branding';
 import { BrandLogo, SeriesLogo } from './BrandBrowserBar';
 
@@ -92,6 +95,8 @@ interface AdminPanelProps {
     series: string[];
     logoUrl?: string;
     seriesLogos?: Record<string, string>;
+    models?: string[];
+    seriesModels?: Record<string, string[]>;
   }) => Promise<string | void>;
   onDeleteBrand: (brand: Brand) => Promise<void>;
   onRestoreBrand: (brandId: string) => Promise<void>;
@@ -192,12 +197,18 @@ export function AdminPanel({
   const [bHint, setBHint] = useState('');
   const [bSeriesInput, setBSeriesInput] = useState('');
   const [bSeriesList, setBSeriesList] = useState<string[]>([]);
+  const [bModelInput, setBModelInput] = useState('');
+  const [bModelsList, setBModelsList] = useState<string[]>([]);
+  const [bSeriesModels, setBSeriesModels] = useState<Record<string, string[]>>({});
   const [bLogoUrl, setBLogoUrl] = useState('');
   const [bLogoError, setBLogoError] = useState<string | null>(null);
   const [bSeriesLogos, setBSeriesLogos] = useState<Record<string, string>>({});
   const [editingSeriesLogoKey, setEditingSeriesLogoKey] = useState<{ brandId: string; series: string } | null>(null);
   const [seriesLogoDraft, setSeriesLogoDraft] = useState('');
   const [seriesLogoError, setSeriesLogoError] = useState<string | null>(null);
+  const [editingSeriesModelsKey, setEditingSeriesModelsKey] = useState<{ brandId: string; series: string } | null>(null);
+  const [seriesModelDraft, setSeriesModelDraft] = useState('');
+  const [newBrandModelByBrand, setNewBrandModelByBrand] = useState<Record<string, string>>({});
   const [savingBrand, setSavingBrand] = useState(false);
   const [brandFeedback, setBrandFeedback] = useState<string | null>(null);
   const [newSeriesByBrand, setNewSeriesByBrand] = useState<Record<string, string>>({});
@@ -329,6 +340,17 @@ export function AdminPanel({
     setBSeriesInput('');
   };
 
+  const handleAddModelChip = () => {
+    const raw = bModelInput.trim();
+    if (!raw) return;
+    const parts = raw
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setBModelsList((prev) => sanitizeModelList([...prev, ...parts], 40));
+    setBModelInput('');
+  };
+
   const resetBrandForm = () => {
     setEditingBrandId(null);
     setBNameAr('');
@@ -337,6 +359,9 @@ export function AdminPanel({
     setBHint('');
     setBSeriesInput('');
     setBSeriesList([]);
+    setBModelInput('');
+    setBModelsList([]);
+    setBSeriesModels({});
     setBLogoUrl('');
     setBLogoError(null);
     setBSeriesLogos({});
@@ -350,6 +375,9 @@ export function AdminPanel({
     setBHint(b.codeFormatHint);
     setBSeriesList([...(b.series ?? [])]);
     setBSeriesInput('');
+    setBModelsList(sanitizeModelList(b.models));
+    setBModelInput('');
+    setBSeriesModels(sanitizeSeriesModels(b.seriesModels));
     setBLogoUrl(b.logoUrl ?? '');
     setBLogoError(null);
     setBSeriesLogos(sanitizeSeriesLogos(b.seriesLogos));
@@ -387,6 +415,12 @@ export function AdminPanel({
       }
     }
 
+    const pendingModelParts = bModelInput
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const mergedModels = sanitizeModelList([...bModelsList, ...pendingModelParts], 40);
+
     setSavingBrand(true);
     setBrandFeedback(null);
     setBLogoError(null);
@@ -400,6 +434,8 @@ export function AdminPanel({
         series: mergedSeries,
         logoUrl: trimmedLogo,
         seriesLogos: sanitizeSeriesLogos(bSeriesLogos),
+        models: mergedModels,
+        seriesModels: sanitizeSeriesModels(bSeriesModels),
       });
       const wasEditing = Boolean(editingBrandId);
       resetBrandForm();
@@ -448,6 +484,8 @@ export function AdminPanel({
         series: nextSeries,
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+        models: sanitizeModelList(brand.models),
+        seriesModels: sanitizeSeriesModels(brand.seriesModels),
       });
       setNewSeriesByBrand((prev) => ({ ...prev, [brand.id]: '' }));
     } finally {
@@ -458,7 +496,10 @@ export function AdminPanel({
   const handleRemoveSeriesFromBrand = async (brand: Brand, targetSeries: string) => {
     const nextSeries = (brand.series ?? []).filter((s) => s !== targetSeries);
     const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
-    delete nextLogos[normalizeSeriesKey(targetSeries)];
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    const key = normalizeSeriesKey(targetSeries);
+    delete nextLogos[key];
+    delete nextSeriesModels[key];
     setBusyBrandId(brand.id);
     try {
       await onSaveBrand({
@@ -470,6 +511,118 @@ export function AdminPanel({
         series: nextSeries,
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: nextLogos,
+        models: sanitizeModelList(brand.models),
+        seriesModels: nextSeriesModels,
+      });
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const handleAddBrandModelInline = async (brand: Brand) => {
+    const val = (newBrandModelByBrand[brand.id] ?? '').trim();
+    if (!val) return;
+    const additions = val
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextModels = sanitizeModelList([...(brand.models ?? []), ...additions], 40);
+    setBusyBrandId(brand.id);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: brand.series ?? [],
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+        models: nextModels,
+        seriesModels: sanitizeSeriesModels(brand.seriesModels),
+      });
+      setNewBrandModelByBrand((prev) => ({ ...prev, [brand.id]: '' }));
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const handleRemoveBrandModelInline = async (brand: Brand, targetModel: string) => {
+    const nextModels = sanitizeModelList(brand.models).filter(
+      (m) => m.toLowerCase() !== targetModel.toLowerCase()
+    );
+    setBusyBrandId(brand.id);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: brand.series ?? [],
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+        models: nextModels,
+        seriesModels: sanitizeSeriesModels(brand.seriesModels),
+      });
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const handleAddSeriesModelInline = async (brand: Brand, targetSeries: string, rawInput: string) => {
+    const additions = rawInput
+      .split(/[,،]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (additions.length === 0) return;
+    const key = normalizeSeriesKey(targetSeries);
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    nextSeriesModels[key] = sanitizeModelList([...(nextSeriesModels[key] ?? []), ...additions], 40);
+    setBusyBrandId(brand.id);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: brand.series ?? [],
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+        models: sanitizeModelList(brand.models),
+        seriesModels: nextSeriesModels,
+      });
+      setSeriesModelDraft('');
+    } finally {
+      setBusyBrandId(null);
+    }
+  };
+
+  const handleRemoveSeriesModelInline = async (brand: Brand, targetSeries: string, targetModel: string) => {
+    const key = normalizeSeriesKey(targetSeries);
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    const filtered = (nextSeriesModels[key] ?? []).filter(
+      (m) => m.toLowerCase() !== targetModel.toLowerCase()
+    );
+    if (filtered.length > 0) {
+      nextSeriesModels[key] = filtered;
+    } else {
+      delete nextSeriesModels[key];
+    }
+    setBusyBrandId(brand.id);
+    try {
+      await onSaveBrand({
+        id: brand.id,
+        nameAr: brand.nameAr,
+        nameEn: brand.nameEn,
+        origin: brand.origin,
+        codeFormatHint: brand.codeFormatHint,
+        series: brand.series ?? [],
+        logoUrl: brand.logoUrl ?? '',
+        seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+        models: sanitizeModelList(brand.models),
+        seriesModels: nextSeriesModels,
       });
     } finally {
       setBusyBrandId(null);
@@ -507,6 +660,8 @@ export function AdminPanel({
         series: brand.series ?? [],
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: nextLogos,
+        models: sanitizeModelList(brand.models),
+        seriesModels: sanitizeSeriesModels(brand.seriesModels),
       });
       setEditingSeriesLogoKey(null);
       setSeriesLogoDraft('');
@@ -1425,6 +1580,67 @@ export function AdminPanel({
               )}
             </div>
 
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {t(
+                  'موديلات الماركة (Modèles) — مثال: CS12-AF، ASW-H12A4',
+                  'Modèles de la marque — ex. CS12-AF, ASW-H12A4',
+                  'Brand AC models — e.g. CS12-AF, ASW-H12A4'
+                )}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  maxLength={180}
+                  value={bModelInput}
+                  onChange={(e) => setBModelInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddModelChip();
+                    }
+                  }}
+                  placeholder={t(
+                    'اكتب رقم الموديل ثم اضغط إضافة (يمكن الفصل بفاصلة)...',
+                    'Saisir un modèle (ou séparer par des virgules)...',
+                    'Enter model number (comma-separated)...'
+                  )}
+                  className="code-ltr h-10 min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-left dark:border-slate-700 dark:bg-slate-900"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddModelChip}
+                  className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t('إضافة الموديل', 'Ajouter le modèle', 'Add model')}
+                </button>
+              </div>
+
+              {bModelsList.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {bModelsList.map((m) => (
+                    <span
+                      key={m}
+                      className="code-ltr inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {m}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBModelsList((prev) => prev.filter((item) => item !== m))
+                        }
+                        aria-label={t(`إزالة ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                        className="hover:text-red-600"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs font-semibold text-teal-700 dark:text-teal-400">
                 {brandFeedback ? (
@@ -1511,20 +1727,51 @@ export function AdminPanel({
                         ) : (
                           seriesList.map((s) => {
                             const hasSeriesLogo = Boolean(getSafeSeriesLogoUrl(b, s));
+                            const seriesModelsList = getSeriesModels(b, s);
                             const isEditingThisLogo =
                               editingSeriesLogoKey?.brandId === b.id &&
                               editingSeriesLogoKey?.series === s;
+                            const isEditingThisModels =
+                              editingSeriesModelsKey?.brandId === b.id &&
+                              editingSeriesModelsKey?.series === s;
                             return (
                               <span
                                 key={s}
                                 className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium ${
-                                  isEditingThisLogo
+                                  isEditingThisLogo || isEditingThisModels
                                     ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
                                     : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
                                 }`}
                               >
                                 <SeriesLogo brand={b} seriesName={s} size="xs" />
                                 {s}
+                                {seriesModelsList.length > 0 && (
+                                  <span className="code-ltr text-[10px] text-slate-400">
+                                    ({seriesModelsList.length})
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (isEditingThisModels) {
+                                      setEditingSeriesModelsKey(null);
+                                    } else {
+                                      setEditingSeriesLogoKey(null);
+                                      setEditingSeriesModelsKey({ brandId: b.id, series: s });
+                                      setSeriesModelDraft('');
+                                    }
+                                  }}
+                                  title={t('موديلات السلسلة', 'Modèles de la série', 'Series models')}
+                                  aria-label={t(`موديلات السلسلة ${s}`, `Modèles de ${s}`, `Models for ${s}`)}
+                                  className={`disabled:opacity-40 ${
+                                    seriesModelsList.length > 0
+                                      ? 'text-[#0b63ce] dark:text-blue-400'
+                                      : 'text-slate-400 hover:text-[#0b63ce]'
+                                  }`}
+                                >
+                                  <Tag className="h-3 w-3" />
+                                </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}
@@ -1532,6 +1779,7 @@ export function AdminPanel({
                                     if (isEditingThisLogo) {
                                       setEditingSeriesLogoKey(null);
                                     } else {
+                                      setEditingSeriesModelsKey(null);
                                       setEditingSeriesLogoKey({ brandId: b.id, series: s });
                                       setSeriesLogoDraft(getSafeSeriesLogoUrl(b, s) ?? '');
                                       setSeriesLogoError(null);
@@ -1565,6 +1813,138 @@ export function AdminPanel({
                           })
                         )}
                       </div>
+
+                      {/* Brand-level Models Chips + Quick Add */}
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <Tag className="h-3 w-3" />
+                          {t('موديلات الماركة:', 'Modèles :', 'Models:')}
+                        </span>
+                        {sanitizeModelList(b.models).map((m) => (
+                          <span
+                            key={m}
+                            className="code-ltr inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            {m}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRemoveBrandModelInline(b, m)}
+                              aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                              className="text-slate-400 hover:text-red-600 disabled:opacity-40"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </span>
+                        ))}
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={newBrandModelByBrand[b.id] ?? ''}
+                          onChange={(e) =>
+                            setNewBrandModelByBrand((prev) => ({ ...prev, [b.id]: e.target.value }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleAddBrandModelInline(b);
+                            }
+                          }}
+                          placeholder={t('+ موديل...', '+ modèle...', '+ model...')}
+                          className="code-ltr h-6 w-28 rounded border border-slate-200 bg-slate-50 px-2 text-[11px] text-left dark:border-slate-700 dark:bg-slate-900"
+                        />
+                        {(newBrandModelByBrand[b.id] ?? '').trim() && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleAddBrandModelInline(b)}
+                            className="h-6 rounded bg-[#0b63ce] px-2 text-[10px] font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                          >
+                            {t('حفظ', 'OK', 'Add')}
+                          </button>
+                        )}
+                      </div>
+
+                      {editingSeriesModelsKey?.brandId === b.id && (
+                        <div className="mt-2.5 space-y-2 rounded-lg border border-blue-200 bg-blue-50/50 p-2 dark:border-blue-900/50 dark:bg-blue-950/20">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-[#0b63ce] dark:text-blue-300">
+                              {t(
+                                `موديلات «${editingSeriesModelsKey.series}»:`,
+                                `Modèles « ${editingSeriesModelsKey.series} » :`,
+                                `Models for “${editingSeriesModelsKey.series}”:`
+                              )}
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={180}
+                              value={seriesModelDraft}
+                              onChange={(e) => setSeriesModelDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleAddSeriesModelInline(
+                                    b,
+                                    editingSeriesModelsKey.series,
+                                    seriesModelDraft
+                                  );
+                                }
+                              }}
+                              placeholder={t('CS12-AF, CS18-AF...', 'CS12-AF, CS18-AF...', 'CS12-AF, CS18-AF...')}
+                              className="code-ltr h-7 min-w-[160px] flex-1 rounded border border-slate-200 bg-white px-2 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <button
+                              type="button"
+                              disabled={isBusy || !seriesModelDraft.trim()}
+                              onClick={() =>
+                                void handleAddSeriesModelInline(
+                                  b,
+                                  editingSeriesModelsKey.series,
+                                  seriesModelDraft
+                                )
+                              }
+                              className="h-7 rounded bg-[#0b63ce] px-2.5 text-[11px] font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                            >
+                              {t('إضافة', 'OK', 'Add')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingSeriesModelsKey(null)}
+                              className="flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900"
+                              aria-label={t('إغلاق', 'Fermer', 'Close')}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {getSeriesModels(b, editingSeriesModelsKey.series).length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {getSeriesModels(b, editingSeriesModelsKey.series).map((m) => (
+                                <span
+                                  key={m}
+                                  className="code-ltr inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                >
+                                  {m}
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleRemoveSeriesModelInline(
+                                        b,
+                                        editingSeriesModelsKey.series,
+                                        m
+                                      )
+                                    }
+                                    aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                                    className="text-slate-400 hover:text-red-600 disabled:opacity-40"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {editingSeriesLogoKey?.brandId === b.id && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/50 p-2 dark:border-blue-900/50 dark:bg-blue-950/20">

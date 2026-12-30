@@ -15,11 +15,13 @@ import {
   getComponentLabel,
 } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
+import { getSeriesModels, sanitizeModelList } from '../utils/branding';
 
 export interface CodeEditorPayload {
   code: string;
   brandId: string;
   series?: string;
+  model?: string;
   category: FaultCategory;
   severity: SeverityLevel;
   componentId: AcComponentId;
@@ -38,6 +40,7 @@ interface CodeEditorModalProps {
   initialCode?: ErrorCode | null;
   presetBrandId?: string;
   presetSeries?: string;
+  presetModel?: string;
   presetComponentId?: AcComponentId;
   presetCategory?: FaultCategory;
   brands: Brand[];
@@ -54,6 +57,7 @@ export function CodeEditorModal({
   initialCode = null,
   presetBrandId,
   presetSeries,
+  presetModel,
   presetComponentId,
   presetCategory,
   brands,
@@ -68,6 +72,7 @@ export function CodeEditorModal({
   const [codeVal, setCodeVal] = useState('');
   const [brandId, setBrandId] = useState('lg');
   const [series, setSeries] = useState('');
+  const [model, setModel] = useState('');
   const [category, setCategory] = useState<FaultCategory>('sensors');
   const [componentId, setComponentId] = useState<AcComponentId>('indoor_pcb');
   const [title, setTitle] = useState('');
@@ -94,6 +99,7 @@ export function CodeEditorModal({
       setCodeVal(displayCode.code);
       setBrandId(displayCode.brandId || brands[0]?.id || 'lg');
       setSeries(displayCode.series ?? '');
+      setModel(displayCode.model ?? '');
       setCategory(displayCode.category);
       setComponentId(displayCode.componentId);
       setTitle(displayCode.title);
@@ -107,6 +113,7 @@ export function CodeEditorModal({
       setCodeVal('');
       setBrandId(presetBrandId && brandMap[presetBrandId] ? presetBrandId : brands[0]?.id || 'lg');
       setSeries(presetSeries ?? '');
+      setModel(presetModel ?? '');
       setCategory(presetCategory ?? 'sensors');
       setComponentId(presetComponentId ?? 'indoor_pcb');
       setTitle('');
@@ -123,7 +130,7 @@ export function CodeEditorModal({
       setCommonPart('');
       setLedBlink('');
     }
-  }, [isOpen, mode, initialCode, presetBrandId, presetSeries, presetComponentId, presetCategory, brands, brandMap, lang]);
+  }, [isOpen, mode, initialCode, presetBrandId, presetSeries, presetModel, presetComponentId, presetCategory, brands, brandMap, lang]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -137,6 +144,13 @@ export function CodeEditorModal({
   }, [isOpen, saving, deleting, onClose]);
 
   const seriesOptions = useMemo(() => brandMap[brandId]?.series ?? [], [brandMap, brandId]);
+  const modelOptions = useMemo(() => {
+    const b = brandMap[brandId];
+    if (!b) return [];
+    const brandModels = sanitizeModelList(b.models);
+    const seriesModels = series.trim() ? getSeriesModels(b, series) : [];
+    return sanitizeModelList([...seriesModels, ...brandModels], 80);
+  }, [brandMap, brandId, series]);
 
   if (!isOpen) return null;
 
@@ -180,6 +194,7 @@ export function CodeEditorModal({
       code: cleanCode,
       brandId: brandId.slice(0, 40),
       series: series.trim() ? series.trim().slice(0, 60) : undefined,
+      model: model.trim() ? model.trim().slice(0, 80) : undefined,
       category,
       severity: mode === 'edit' && initialCode ? initialCode.severity ?? 'warning' : 'warning',
       componentId,
@@ -401,6 +416,28 @@ export function CodeEditorModal({
                   <datalist id="code-editor-series-list">
                     {seriesOptions.map((s) => (
                       <option key={s} value={s} />
+                    ))}
+                  </datalist>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {t('موديل المكيف (اختياري)', 'Modèle AC (optionnel)', 'AC model (optional)')}
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  list="code-editor-model-list"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder={t('مثال: CS12-AF', 'Ex. CS12-AF', 'e.g. CS12-AF')}
+                  className="code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-left text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                {modelOptions.length > 0 && (
+                  <datalist id="code-editor-model-list">
+                    {modelOptions.map((m) => (
+                      <option key={m} value={m} />
                     ))}
                   </datalist>
                 )}

@@ -6,13 +6,20 @@ import {
   Image as ImageIcon,
   Layers,
   Plus,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import type { Brand } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
-import { getSafeBrandLogoUrl, getSafeSeriesLogoUrl, isSafeMediaUrl } from '../utils/branding';
+import {
+  getSafeBrandLogoUrl,
+  getSafeSeriesLogoUrl,
+  getSeriesModels,
+  isSafeMediaUrl,
+  sanitizeModelList,
+} from '../utils/branding';
 import { BrandLogo, SeriesLogo } from './BrandBrowserBar';
 
 export const GENERAL_SERIES_KEY = '__general__';
@@ -26,11 +33,16 @@ interface SeriesBrowserViewProps {
   isAdmin?: boolean;
   onBackToBrands: () => void;
   onSelectSeries: (seriesKey: string) => void;
+  onSelectModel?: (seriesKey: string | null, modelName: string) => void;
   onAddSeries?: (brand: Brand, seriesName: string) => Promise<void>;
   onRemoveSeries?: (brand: Brand, seriesName: string) => Promise<void>;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
   onUpdateBrandLogo?: (brand: Brand, logoUrl: string) => Promise<void>;
   onUpdateSeriesLogo?: (brand: Brand, seriesName: string, logoUrl: string) => Promise<void>;
+  onAddBrandModel?: (brand: Brand, modelInput: string) => Promise<void>;
+  onRemoveBrandModel?: (brand: Brand, modelName: string) => Promise<void>;
+  onAddSeriesModel?: (brand: Brand, seriesName: string, modelInput: string) => Promise<void>;
+  onRemoveSeriesModel?: (brand: Brand, seriesName: string, modelName: string) => Promise<void>;
 }
 
 export function SeriesBrowserView({
@@ -42,11 +54,16 @@ export function SeriesBrowserView({
   isAdmin = false,
   onBackToBrands,
   onSelectSeries,
+  onSelectModel,
   onAddSeries,
   onRemoveSeries,
   onDeleteBrand,
   onUpdateBrandLogo,
   onUpdateSeriesLogo,
+  onAddBrandModel,
+  onRemoveBrandModel,
+  onAddSeriesModel,
+  onRemoveSeriesModel,
 }: SeriesBrowserViewProps) {
   const { lang, dir, isAr, t } = useLanguage();
   const BackChevron = isAr ? ChevronRight : ChevronLeft;
@@ -63,12 +80,21 @@ export function SeriesBrowserView({
   const [brandLogoDraft, setBrandLogoDraft] = useState('');
   const [brandLogoError, setBrandLogoError] = useState<string | null>(null);
 
+  // Inline brand models editor
+  const [editingBrandModels, setEditingBrandModels] = useState(false);
+  const [brandModelDraft, setBrandModelDraft] = useState('');
+
   // Inline series logo editor
   const [editingSeriesLogo, setEditingSeriesLogo] = useState<string | null>(null);
   const [seriesLogoDraft, setSeriesLogoDraft] = useState('');
   const [seriesLogoError, setSeriesLogoError] = useState<string | null>(null);
 
+  // Inline series models editor
+  const [editingSeriesModels, setEditingSeriesModels] = useState<string | null>(null);
+  const [seriesModelDraft, setSeriesModelDraft] = useState('');
+
   const brandName = getBrandDisplayName(brand, lang, brand.id);
+  const brandModels = sanitizeModelList(brand.models);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +105,33 @@ export function SeriesBrowserView({
       await onAddSeries(brand, clean);
       setNewSeriesName('');
       setShowAddForm(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddBrandModelSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = brandModelDraft.trim();
+    if (!clean || !onAddBrandModel) return;
+    setBusy(true);
+    try {
+      await onAddBrandModel(brand, clean);
+      setBrandModelDraft('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddSeriesModelSubmit = async (e: React.FormEvent, s: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const clean = seriesModelDraft.trim();
+    if (!clean || !onAddSeriesModel) return;
+    setBusy(true);
+    try {
+      await onAddSeriesModel(brand, s, clean);
+      setSeriesModelDraft('');
     } finally {
       setBusy(false);
     }
@@ -118,7 +171,14 @@ export function SeriesBrowserView({
     setBrandLogoDraft(getSafeBrandLogoUrl(brand) ?? '');
     setBrandLogoError(null);
     setShowAddForm(false);
+    setEditingBrandModels(false);
     setEditingBrandLogo((v) => !v);
+  };
+
+  const openBrandModelsEditor = () => {
+    setShowAddForm(false);
+    setEditingBrandLogo(false);
+    setEditingBrandModels((v) => !v);
   };
 
   const handleSaveBrandLogo = async (e: React.FormEvent) => {
@@ -154,7 +214,20 @@ export function SeriesBrowserView({
     setSeriesLogoDraft(getSafeSeriesLogoUrl(brand, s) ?? '');
     setSeriesLogoError(null);
     setConfirmSeriesDelete(null);
+    setEditingSeriesModels(null);
     setEditingSeriesLogo(s);
+  };
+
+  const openSeriesModelsEditor = (e: React.MouseEvent, s: string) => {
+    e.stopPropagation();
+    if (editingSeriesModels === s) {
+      setEditingSeriesModels(null);
+      return;
+    }
+    setSeriesModelDraft('');
+    setConfirmSeriesDelete(null);
+    setEditingSeriesLogo(null);
+    setEditingSeriesModels(s);
   };
 
   const handleSaveSeriesLogo = async (e: React.FormEvent, s: string) => {
@@ -217,9 +290,9 @@ export function SeriesBrowserView({
               </h1>
               <p className="mt-0.5 truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
                 {t(
-                  `اختر السلسلة أولاً · ${seriesList.length} سلسلة · ${totalBrandCodes} كود`,
-                  `Choisissez une série · ${seriesList.length} série${seriesList.length > 1 ? 's' : ''} · ${totalBrandCodes} codes`,
-                  `Select a series · ${seriesList.length} series · ${totalBrandCodes} codes`
+                  `اختر السلسلة أولاً · ${seriesList.length} سلسلة · ${totalBrandCodes} كود${brandModels.length > 0 ? ` · ${brandModels.length} موديل` : ''}`,
+                  `Choisissez une série · ${seriesList.length} série${seriesList.length > 1 ? 's' : ''} · ${totalBrandCodes} codes${brandModels.length > 0 ? ` · ${brandModels.length} mod.` : ''}`,
+                  `Select a series · ${seriesList.length} series · ${totalBrandCodes} codes${brandModels.length > 0 ? ` · ${brandModels.length} models` : ''}`
                 )}
               </p>
             </div>
@@ -242,12 +315,28 @@ export function SeriesBrowserView({
                   <span>{t('لوغو الماركة', 'Logo marque', 'Brand logo')}</span>
                 </button>
               )}
+              {onAddBrandModel && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={openBrandModelsEditor}
+                  className={`inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    editingBrandModels
+                      ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  <Tag className="h-3.5 w-3.5" />
+                  <span>{t('موديلات الماركة', 'Modèles', 'Models')}</span>
+                </button>
+              )}
               {onAddSeries && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => {
                     setEditingBrandLogo(false);
+                    setEditingBrandModels(false);
                     setShowAddForm((v) => !v);
                   }}
                   className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6] disabled:opacity-50"
@@ -348,6 +437,72 @@ export function SeriesBrowserView({
           </form>
         )}
 
+        {/* Inline Brand Models Editor */}
+        {isAdmin && editingBrandModels && onAddBrandModel && (
+          <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <form onSubmit={handleAddBrandModelSubmit} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                maxLength={180}
+                value={brandModelDraft}
+                onChange={(e) => setBrandModelDraft(e.target.value)}
+                placeholder={t(
+                  'أضف موديل المكيف (مثال: CS12-AF, ASW-H12A4)...',
+                  'Ajouter un modèle (ex. CS12-AF, ASW-H12A4)...',
+                  'Add AC model (e.g. CS12-AF, ASW-H12A4)...'
+                )}
+                className="code-ltr h-9 min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={busy || !brandModelDraft.trim()}
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {t('إضافة الموديل', 'Ajouter', 'Add model')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingBrandModels(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                aria-label={t('إغلاق', 'Fermer', 'Close')}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </form>
+            {brandModels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {brandModels.map((m) => (
+                  <span
+                    key={m}
+                    className="code-ltr inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    {m}
+                    {onRemoveBrandModel && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await onRemoveBrandModel(brand, m);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                        className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {isAdmin && showAddForm && onAddSeries && (
           <form
             onSubmit={handleAddSubmit}
@@ -386,6 +541,28 @@ export function SeriesBrowserView({
             </button>
           </form>
         )}
+
+        {/* Quick Brand-Level Models Bar (visible to technicians for accurate model selection) */}
+        {brandModels.length > 0 && !editingBrandModels && (
+          <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <Tag className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
+              <span>{t('موديلات هذه الماركة:', 'Modèles de cette marque :', 'Brand models:')}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {brandModels.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onSelectModel?.(null, m)}
+                  className="code-ltr inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-[#0b63ce]/50 hover:bg-[#eff6ff] hover:text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500/50 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Series Grid (strictly separated from codes) */}
@@ -403,7 +580,9 @@ export function SeriesBrowserView({
           const count = seriesCodeCounts[s.trim().toLowerCase()] ?? 0;
           const isConfirming = confirmSeriesDelete === s;
           const isEditingLogo = editingSeriesLogo === s;
+          const isEditingModels = editingSeriesModels === s;
           const hasLogo = Boolean(getSafeSeriesLogoUrl(brand, s));
+          const seriesModelsList = getSeriesModels(brand, s);
           const isStoredOnBrand = (brand.series ?? []).some(
             (x) => x.trim().toLowerCase() === s.trim().toLowerCase()
           );
@@ -437,14 +616,56 @@ export function SeriesBrowserView({
                   </div>
                   <div className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
                     {t(
-                      `${count} كود عطل`,
-                      `${count} code${count > 1 ? 's' : ''}`,
-                      `${count} code${count !== 1 ? 's' : ''}`
+                      `${count} كود عطل${seriesModelsList.length > 0 ? ` · ${seriesModelsList.length} موديل` : ''}`,
+                      `${count} code${count > 1 ? 's' : ''}${seriesModelsList.length > 0 ? ` · ${seriesModelsList.length} mod.` : ''}`,
+                      `${count} code${count !== 1 ? 's' : ''}${seriesModelsList.length > 0 ? ` · ${seriesModelsList.length} models` : ''}`
                     )}
                   </div>
+                  {seriesModelsList.length > 0 && !isEditingModels && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {seriesModelsList.slice(0, 3).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onSelectModel) {
+                              onSelectModel(s, m);
+                            } else {
+                              onSelectSeries(s);
+                            }
+                          }}
+                          className="code-ltr rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 transition-colors hover:border-[#0b63ce]/50 hover:text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-blue-400"
+                        >
+                          {m}
+                        </button>
+                      ))}
+                      {seriesModelsList.length > 3 && (
+                        <span className="code-ltr px-1 py-0.5 text-[10px] font-semibold text-slate-400">
+                          +{seriesModelsList.length - 3}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {isAdmin && onAddSeriesModel && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => openSeriesModelsEditor(e, s)}
+                      title={t('موديلات السلسلة', 'Modèles de la série', 'Series models')}
+                      aria-label={t(`موديلات السلسلة ${s}`, `Modèles de ${s}`, `Models for ${s}`)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+                        isEditingModels || seriesModelsList.length > 0
+                          ? 'text-[#0b63ce] hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40'
+                          : 'text-slate-300 hover:bg-blue-50 hover:text-[#0b63ce] dark:text-slate-600 dark:hover:bg-blue-950/40 dark:hover:text-blue-400'
+                      }`}
+                    >
+                      <Tag className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   {isAdmin && onUpdateSeriesLogo && (
                     <button
                       type="button"
@@ -480,6 +701,80 @@ export function SeriesBrowserView({
                   <ForwardChevron className="h-5 w-5 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />
                 </div>
               </div>
+
+              {isAdmin && isEditingModels && onAddSeriesModel && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="space-y-2 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/50"
+                >
+                  <form
+                    onSubmit={(e) => void handleAddSeriesModelSubmit(e, s)}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      maxLength={180}
+                      value={seriesModelDraft}
+                      onChange={(e) => setSeriesModelDraft(e.target.value)}
+                      placeholder={t(
+                        'موديل جديد (مثال: CS12-AF, CS18-AF)...',
+                        'Nouveau modèle (ex. CS12-AF)...',
+                        'New model (e.g. CS12-AF)...'
+                      )}
+                      className="code-ltr h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || !seriesModelDraft.trim()}
+                      className="h-8 shrink-0 rounded-lg bg-[#0b63ce] px-2.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                    >
+                      {t('إضافة', 'OK', 'Add')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingSeriesModels(null);
+                      }}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-white dark:border-slate-700"
+                      aria-label={t('إغلاق', 'Fermer', 'Close')}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                  {seriesModelsList.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {seriesModelsList.map((m) => (
+                        <span
+                          key={m}
+                          className="code-ltr inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {m}
+                          {onRemoveSeriesModel && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                setBusy(true);
+                                try {
+                                  await onRemoveSeriesModel(brand, s, m);
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                              className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isAdmin && isEditingLogo && onUpdateSeriesLogo && (
                 <form
@@ -585,3 +880,4 @@ export function SeriesBrowserView({
     </div>
   );
 }
+
