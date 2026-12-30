@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Image as ImageIcon,
   Layers,
   Menu,
   MessageSquare,
@@ -215,6 +216,10 @@ export default function App() {
   const [showSeriesModelEditor, setShowSeriesModelEditor] = useState(false);
   const [seriesModelDraft, setSeriesModelDraft] = useState('');
   const [seriesModelBusy, setSeriesModelBusy] = useState(false);
+  const [showBrandLogoEditor, setShowBrandLogoEditor] = useState(false);
+  const [brandLogoDraft, setBrandLogoDraft] = useState('');
+  const [brandLogoError, setBrandLogoError] = useState<string | null>(null);
+  const [brandLogoBusy, setBrandLogoBusy] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
 
@@ -2086,6 +2091,8 @@ export default function App() {
     setBrandFilter(id);
     setSeriesFilter('all');
     setModelFilter('all');
+    setShowBrandLogoEditor(false);
+    setBrandLogoError(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2102,6 +2109,8 @@ export default function App() {
     setModelFilter('all');
     setShowSeriesModelEditor(false);
     setSeriesModelDraft('');
+    setShowBrandLogoEditor(false);
+    setBrandLogoError(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2114,6 +2123,8 @@ export default function App() {
     setModelFilter(modelName);
     setShowSeriesModelEditor(false);
     setSeriesModelDraft('');
+    setShowBrandLogoEditor(false);
+    setBrandLogoError(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2128,6 +2139,8 @@ export default function App() {
     setModelFilter('all');
     setShowSeriesModelEditor(false);
     setSeriesModelDraft('');
+    setShowBrandLogoEditor(false);
+    setBrandLogoError(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2140,6 +2153,8 @@ export default function App() {
       setModelFilter('all');
       setShowSeriesModelEditor(false);
       setSeriesModelDraft('');
+      setShowBrandLogoEditor(false);
+      setBrandLogoError(null);
       setSearchQuery('');
       setCategoryFilter('all');
       setBrowseStep('series');
@@ -2376,6 +2391,7 @@ export default function App() {
                 isAdmin={isAdmin}
                 onEnterBrand={handleEnterBrand}
                 onDeleteBrand={handleDeleteAnyBrand}
+                onUpdateBrandLogo={handleUpdateBrandLogo}
               />
             </div>
           )}
@@ -2508,10 +2524,36 @@ export default function App() {
 
                     {isAdmin && (
                       <div className="flex shrink-0 items-center gap-1.5">
+                        {activeBrand && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBrandLogoDraft(activeBrand.logoUrl ?? '');
+                              setBrandLogoError(null);
+                              setShowSeriesModelEditor(false);
+                              setShowBrandLogoEditor((v) => !v);
+                            }}
+                            title={t('لوغو الماركة', 'Logo marque', 'Brand logo')}
+                            aria-label={t('لوغو الماركة', 'Logo marque', 'Brand logo')}
+                            className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                              showBrandLogoEditor
+                                ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                            }`}
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">
+                              {t('اللوغو', 'Logo', 'Logo')}
+                            </span>
+                          </button>
+                        )}
                         {activeBrand && seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY && (
                           <button
                             type="button"
-                            onClick={() => setShowSeriesModelEditor((v) => !v)}
+                            onClick={() => {
+                              setShowBrandLogoEditor(false);
+                              setShowSeriesModelEditor((v) => !v);
+                            }}
                             className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
                               showSeriesModelEditor
                                 ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
@@ -2550,6 +2592,102 @@ export default function App() {
                       </div>
                     )}
                   </div>
+
+                  {/* Inline Brand Logo Editor in Step 3 (works for brands with or without series) */}
+                  {isAdmin && activeBrand && showBrandLogoEditor && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const trimmed = brandLogoDraft.trim().slice(0, 1000);
+                        if (trimmed && !isSafeMediaUrl(trimmed)) {
+                          setBrandLogoError(
+                            t(
+                              'أدخل رابط صورة صالح يبدأ بـ https:// أو http:// أو /',
+                              'Entrez une URL d’image valide commençant par https://, http:// ou /',
+                              'Enter a valid image URL starting with https://, http://, or /'
+                            )
+                          );
+                          return;
+                        }
+                        setBrandLogoBusy(true);
+                        setBrandLogoError(null);
+                        try {
+                          await handleUpdateBrandLogo(activeBrand, trimmed);
+                          setShowBrandLogoEditor(false);
+                        } finally {
+                          setBrandLogoBusy(false);
+                        }
+                      }}
+                      className="mt-3 space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        {brandLogoDraft.trim() && isSafeMediaUrl(brandLogoDraft.trim()) && (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 ring-1 ring-slate-200 dark:ring-slate-700">
+                            <img
+                              src={brandLogoDraft.trim()}
+                              alt=""
+                              className="h-full w-full object-contain"
+                            />
+                          </span>
+                        )}
+                        <input
+                          type="text"
+                          inputMode="url"
+                          maxLength={1000}
+                          value={brandLogoDraft}
+                          onChange={(e) => {
+                            setBrandLogoDraft(e.target.value);
+                            setBrandLogoError(null);
+                          }}
+                          placeholder="https://example.com/brand-logo.png"
+                          className="code-ltr h-9 min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-left text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={brandLogoBusy}
+                          className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {t('حفظ اللوغو', 'Enregistrer', 'Save')}
+                        </button>
+                        {activeBrand.logoUrl && (
+                          <button
+                            type="button"
+                            disabled={brandLogoBusy}
+                            onClick={async () => {
+                              setBrandLogoBusy(true);
+                              try {
+                                await handleUpdateBrandLogo(activeBrand, '');
+                                setBrandLogoDraft('');
+                                setShowBrandLogoEditor(false);
+                              } finally {
+                                setBrandLogoBusy(false);
+                              }
+                            }}
+                            className="h-9 rounded-xl border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:text-red-400"
+                          >
+                            {t('إزالة', 'Retirer', 'Remove')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowBrandLogoEditor(false);
+                            setBrandLogoError(null);
+                          }}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                          aria-label={t('إغلاق', 'Fermer', 'Close')}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {brandLogoError && (
+                        <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                          {brandLogoError}
+                        </p>
+                      )}
+                    </form>
+                  )}
 
                   {/* Inline Series Compatible Models Bar (visible inside a named series) */}
                   {activeBrand &&

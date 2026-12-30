@@ -27,6 +27,8 @@ export default defineConfig(() => {
           orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
+          categories: ['utilities', 'productivity'],
           icons: [
             {
               src: '/pwa-192x192.png',

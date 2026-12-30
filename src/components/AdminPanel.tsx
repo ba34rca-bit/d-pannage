@@ -1489,7 +1489,8 @@ export function AdminPanel({
                   </span>
                 )}
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   maxLength={1000}
                   value={bLogoUrl}
                   onChange={(e) => {
@@ -1956,7 +1957,8 @@ export function AdminPanel({
                             )}
                           </span>
                           <input
-                            type="url"
+                            type="text"
+                            inputMode="url"
                             maxLength={1000}
                             value={seriesLogoDraft}
                             onChange={(e) => {

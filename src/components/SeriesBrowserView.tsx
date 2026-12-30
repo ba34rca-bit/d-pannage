@@ -387,7 +387,8 @@ export function SeriesBrowserView({
                 </span>
               )}
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 maxLength={1000}
                 value={brandLogoDraft}
                 onChange={(e) => {
@@ -817,7 +818,8 @@ export function SeriesBrowserView({
                 >
                   <div className="flex items-center gap-1.5">
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       maxLength={1000}
                       value={seriesLogoDraft}
                       onChange={(e) => {

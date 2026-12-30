@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Smartphone, X } from 'lucide-react';
+import { Check, Copy, Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -11,8 +11,14 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
   const { dir, t } = useLanguage();
   const [showGuide, setShowGuide] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   if (isInstalled) return null;
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
+  const isInAppBrowser =
+    /fban|fbav|instagram|line|whatsapp|telegram|snapchat|wv\)|micromessenger/.test(ua) ||
+    (typeof window !== 'undefined' && window.self !== window.top);
 
   const handleClick = async () => {
     if (isInstallable) {
@@ -20,6 +26,15 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
     } else {
       setShowGuide(true);
     }
+  };
+
+  const handleCopyUrl = () => {
+    const url = typeof window !== 'undefined' ? window.location.origin : '';
+    if (!url) return;
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1800);
+    });
   };
 
   if (!isInstallable && !isIOS && !isAndroid) return null;
@@ -74,6 +89,35 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
               </button>
             </div>
 
+            {isInAppBrowser && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                <p className="font-semibold">
+                  {t(
+                    'أنت تتصفح داخل تطبيق آخر أو نافذة معاينة — لا يظهر التثبيت هنا.',
+                    'Vous êtes dans un navigateur intégré ou un aperçu — l’installation y est désactivée.',
+                    'You are inside an in-app browser or preview — install prompts are blocked here.'
+                  )}
+                </p>
+                <p className="mt-1">
+                  {t(
+                    'انسخ الرابط وافتحه مباشرة في Google Chrome (أندرويد) أو Safari (آيفون).',
+                    'Copiez le lien et ouvrez-le dans Google Chrome ou Safari.',
+                    'Copy the link and open it directly in Google Chrome or Safari.'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyUrl}
+                  className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+                >
+                  {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedUrl
+                    ? t('تم نسخ الرابط', 'Lien copié', 'Link copied')
+                    : t('نسخ رابط التطبيق', 'Copier le lien', 'Copy app link')}
+                </button>
+              </div>
+            )}
+
             <ol
               className={`mt-3 list-decimal space-y-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300 ${
                 dir === 'ltr' ? 'pl-5' : 'pr-5'
@@ -87,6 +131,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                 </>
               ) : (
                 <>
+                  <li>{t('افتح رابط الموقع في Google Chrome.', 'Ouvrez le lien du site dans Google Chrome.', 'Open the site link in Google Chrome.')}</li>
                   <li>{t('افتح قائمة Chrome عبر النقاط الثلاث (⋮).', 'Ouvrez le menu Chrome (⋮).', 'Open the Chrome menu (⋮).')}</li>
                   <li>{t('اختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية».', 'Sélectionnez « Installer l’application ».', 'Select "Install app" or "Add to Home Screen".')}</li>
                   <li>{t('أكد التثبيت ليعمل بملء الشاشة ودون إنترنت.', 'Confirmez pour utiliser hors ligne.', 'Confirm to use full-screen and offline.')}</li>
