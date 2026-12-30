@@ -2344,7 +2344,7 @@ export default function App() {
                       'Rechercher un code (E1, CH05, U4) ou une panne...',
                       'Search by code (E1, CH05, U4) or fault description...'
                     )}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                   />
                 </div>
 
@@ -2711,7 +2711,7 @@ export default function App() {
                               'Search by code (E1, CH05, U4) or fault description...'
                             )
                       }
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                     />
                     {searchQuery && (
                       <button

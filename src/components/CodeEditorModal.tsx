@@ -373,7 +373,7 @@ export function CodeEditorModal({
                   value={codeVal}
                   onChange={(e) => setCodeVal(e.target.value)}
                   placeholder={t('مثال: CH05', 'Ex. CH05', 'e.g. CH05')}
-                  className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
+                  className={`code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900 ${
                     isAr ? 'text-right' : 'text-left'
                   }`}
                 />
@@ -389,7 +389,7 @@ export function CodeEditorModal({
                     setBrandId(e.target.value);
                     setSeries('');
                   }}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 >
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -410,7 +410,7 @@ export function CodeEditorModal({
                   value={series}
                   onChange={(e) => setSeries(e.target.value)}
                   placeholder={t('مثال: ألفا / Alpha', 'Ex. Alpha', 'e.g. Alpha')}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
                 {seriesOptions.length > 0 && (
                   <datalist id="code-editor-series-list">
@@ -432,7 +432,7 @@ export function CodeEditorModal({
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder={t('مثال: CS12-AF', 'Ex. CS12-AF', 'e.g. CS12-AF')}
-                  className="code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-left text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-left text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
                 {modelOptions.length > 0 && (
                   <datalist id="code-editor-model-list">
@@ -457,7 +457,7 @@ export function CodeEditorModal({
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as FaultCategory)}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -474,7 +474,7 @@ export function CodeEditorModal({
                 <select
                   value={componentId}
                   onChange={(e) => setComponentId(e.target.value as AcComponentId)}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 >
                   {AC_COMPONENTS.map((comp) => (
                     <option key={comp.id} value={comp.id}>
@@ -494,7 +494,7 @@ export function CodeEditorModal({
                   value={commonPart}
                   onChange={(e) => setCommonPart(e.target.value)}
                   placeholder={t('مثال: حساس طرد 50kΩ', 'Ex. Sonde 50kΩ', 'e.g. 50kΩ sensor')}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -513,7 +513,7 @@ export function CodeEditorModal({
                     'Ex. Défaut de communication intérieur / extérieur',
                     'e.g. Indoor / outdoor communication fault'
                   )}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -527,7 +527,7 @@ export function CodeEditorModal({
                   value={ledBlink}
                   onChange={(e) => setLedBlink(e.target.value)}
                   placeholder={t('مثال: 5 ومضات', 'Ex. 5 clignotements', 'e.g. 5 blinks')}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -540,7 +540,7 @@ export function CodeEditorModal({
                   maxLength={600}
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -556,7 +556,7 @@ export function CodeEditorModal({
                   rows={4}
                   value={causes}
                   onChange={(e) => setCauses(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -572,7 +572,7 @@ export function CodeEditorModal({
                   rows={4}
                   value={checkSteps}
                   onChange={(e) => setCheckSteps(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -585,7 +585,7 @@ export function CodeEditorModal({
                   maxLength={300}
                   value={safetyNote}
                   onChange={(e) => setSafetyNote(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
             </div>
