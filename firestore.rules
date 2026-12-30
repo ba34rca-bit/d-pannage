@@ -183,6 +183,32 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'authorRole', 'topic',
+          'text', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'authorName', 'authorRole', 'topic',
+          'text', 'brandTag', 'codeTag',
+          'replyToId', 'replyToAuthor', 'replyToSnippet',
+          'clientCreatedAt', 'createdAt'
+        ])
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.authorRole in ['admin', 'technician']
+        && data.topic in ['general', 'faults', 'ideas', 'tips']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && isOptString(data, 'brandTag', 40)
+        && isOptString(data, 'codeTag', 30)
+        && isOptString(data, 'replyToId', 128)
+        && isOptString(data, 'replyToAuthor', 60)
+        && isOptString(data, 'replyToSnippet', 140)
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.clientCreatedAt > 0
+        && data.createdAt is timestamp;
+    }
+
     // ---------- Collection Rules ----------
 
     match /users/{userId} {
@@ -336,6 +362,23 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdmin() && isValidId(brandId);
+    }
+
+    match /chatMessages/{messageId} {
+      allow get: if isValidId(messageId) && (isAdmin() || isActiveTechnician());
+      allow list: if isAdmin() || isActiveTechnician();
+
+      allow create: if isValidId(messageId)
+        && (isAdmin() || isActiveTechnician())
+        && isValidChatMessage(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().authorRole == (isAdmin() ? 'admin' : 'technician')
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(messageId)
+        && (isAdmin() || (isActiveTechnician() && existing().authorId == request.auth.uid));
     }
 
   }

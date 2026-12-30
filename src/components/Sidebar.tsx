@@ -4,6 +4,7 @@ import {
   Stethoscope,
   SlidersHorizontal,
   ClipboardList,
+  MessageSquare,
   X,
   Bookmark,
   Shield,
@@ -30,6 +31,7 @@ interface SidebarProps {
   totalBrands: number;
   bookmarkCount: number;
   logCount: number;
+  chatCount?: number;
   pendingUsersCount: number;
   profile: UserProfile;
   settings?: PublicSettings;
@@ -46,6 +48,7 @@ export function Sidebar({
   totalBrands,
   bookmarkCount,
   logCount,
+  chatCount = 0,
   pendingUsersCount,
   profile,
   settings,
@@ -85,6 +88,12 @@ export function Sidebar({
       label: t('المُشخِّص التفاعلي', 'Diagnostic guidé', 'Symptom Guide'),
       desc: t('تشخيص حسب العَرَض', 'Arbre par symptôme', 'Troubleshoot by symptom'),
       icon: Stethoscope,
+    },
+    {
+      id: 'chat',
+      label: t('دردشة الفنيين', 'Discussion', 'Tech Chat'),
+      desc: t('تبادل الأفكار والحلول', 'Idées et entraide', 'Share ideas & tips'),
+      icon: MessageSquare,
     },
     {
       id: 'tools',
@@ -199,6 +208,11 @@ export function Sidebar({
                         <span className="truncate whitespace-nowrap text-sm font-semibold">
                           {item.label}
                         </span>
+                        {item.id === 'chat' && chatCount > 0 && (
+                          <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
+                            {chatCount}
+                          </span>
+                        )}
                         {item.id === 'log' && logCount > 0 && (
                           <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
                             {logCount}

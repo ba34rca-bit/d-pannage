@@ -382,6 +382,73 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Technician discussion message shared among active technicians and admins.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["admin", "technician"]
+        },
+        "topic": {
+          "type": "string",
+          "enum": ["general", "faults", "ideas", "tips"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "brandTag": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "codeTag": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "replyToId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "replyToAuthor": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "replyToSnippet": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "authorRole",
+        "topic",
+        "text",
+        "clientCreatedAt",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -408,6 +475,10 @@
     "/customBrands/{brandId}": {
       "schema": { "$ref": "#/entities/CustomBrand" },
       "description": "Admin-managed custom AC brands (marques) and model series (séries) shared with active technicians."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Live discussion messages posted by active technicians and admins."
     }
   }
 }

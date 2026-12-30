@@ -112,7 +112,26 @@ export interface PublicSettings {
   updatedAt?: unknown;
 }
 
-export type AppView = 'codes' | 'diagram' | 'wizard' | 'tools' | 'log' | 'admin';
+export type ChatTopic = 'general' | 'faults' | 'ideas' | 'tips';
+
+export interface ChatMessage {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: UserRole;
+  topic: ChatTopic;
+  text: string;
+  brandTag?: string;
+  codeTag?: string;
+  replyToId?: string;
+  replyToAuthor?: string;
+  replyToSnippet?: string;
+  clientCreatedAt: number;
+  createdAt?: unknown;
+  hasPendingWrites?: boolean;
+}
+
+export type AppView = 'codes' | 'diagram' | 'wizard' | 'chat' | 'tools' | 'log' | 'admin';
 
 export interface CategoryMeta {
   id: FaultCategory;

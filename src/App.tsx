@@ -19,6 +19,7 @@ import {
   getDocsFromServer,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -31,6 +32,7 @@ import {
   ClipboardList,
   Layers,
   Menu,
+  MessageSquare,
   Moon,
   Pencil,
   Plus,
@@ -45,6 +47,8 @@ import type {
   AcComponentId,
   AppView,
   Brand,
+  ChatMessage,
+  ChatTopic,
   ErrorCode,
   FaultCategory,
   PublicSettings,
@@ -71,6 +75,7 @@ import { ErrorCodeDetail } from './components/ErrorCodeDetail';
 import { InteractiveAcDiagram } from './components/InteractiveAcDiagram';
 import { SymptomWizard } from './components/SymptomWizard';
 import { TechTools } from './components/TechTools';
+import { TechChat } from './components/TechChat';
 import { ServiceLog } from './components/ServiceLog';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { AuthGate } from './components/AuthGate';
@@ -112,6 +117,30 @@ const DEFAULT_SETTINGS: PublicSettings = {
   tempUnit: 'C',
 };
 
+const CACHED_SETTINGS_KEY = 'tashkhees:cachedSettings';
+const CACHED_PROFILE_KEY = 'tashkhees:cachedProfile';
+
+function readCachedJson<T>(key: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedJson(key: string, value: unknown): void {
+  try {
+    if (value === null || value === undefined) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
 export default function App() {
   const { lang, isAr, t } = useLanguage();
   const langRef = useRef(lang);
@@ -122,6 +151,7 @@ export default function App() {
       codes: t('دليل أكواد الأعطال', 'Guide des codes erreur AC', 'AC Error Codes Guide'),
       diagram: t('مخطط الأعطال التفاعلي', 'Schéma interactif', 'Interactive Diagram'),
       wizard: t('المُشخِّص التفاعلي', 'Diagnostic guidé', 'Guided Diagnostics'),
+      chat: t('دردشة الفنيين', 'Discussion des techniciens', 'Technicians Chat'),
       tools: t('أدوات الفني', 'Outils technicien', 'Technician Tools'),
       log: t('سجل الصيانة الميداني', 'Journal d’interventions', 'Service Log'),
       admin: t('لوحة إدارة النظام', 'Administration', 'Administration'),
@@ -138,8 +168,17 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Public Settings
-  const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS);
+  // Public Settings (hydrated from localStorage for instant offline launch)
+  const [settings, setSettings] = useState<PublicSettings>(() => {
+    const cached = readCachedJson<Partial<PublicSettings>>(CACHED_SETTINGS_KEY);
+    if (!cached) return DEFAULT_SETTINGS;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...cached,
+      pressureUnit: cached.pressureUnit === 'psi' ? 'psi' : 'bar',
+      tempUnit: cached.tempUnit === 'F' ? 'F' : 'C',
+    };
+  });
 
   // Cloud-synced collections
   const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
@@ -148,6 +187,7 @@ export default function App() {
   const [customBrands, setCustomBrands] = useState<Brand[]>([]);
   const [customCodes, setCustomCodes] = useState<ErrorCode[]>([]);
   const [serviceLogs, setServiceLogs] = useState<ServiceLogEntry[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const profileInFlightRef = useRef<Record<string, Promise<UserProfile> | undefined>>({});
 
   // UI Navigation State
@@ -318,7 +358,7 @@ export default function App() {
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as PublicSettings;
-          setSettings({
+          const nextSettings: PublicSettings = {
             allowRegistration: data.allowRegistration ?? true,
             maintenanceMode: data.maintenanceMode ?? false,
             announcement: data.announcement ?? '',
@@ -329,7 +369,9 @@ export default function App() {
             heroImageUrl: data.heroImageUrl ?? '',
             pressureUnit: data.pressureUnit === 'psi' ? 'psi' : 'bar',
             tempUnit: data.tempUnit === 'F' ? 'F' : 'C',
-          });
+          };
+          setSettings(nextSettings);
+          writeCachedJson(CACHED_SETTINGS_KEY, nextSettings);
         }
       },
       () => {
@@ -337,6 +379,21 @@ export default function App() {
       }
     );
     return unsub;
+  }, []);
+
+  const cacheActiveProfile = useCallback((nextProfile: UserProfile | null) => {
+    if (nextProfile && (nextProfile.status === 'active' || nextProfile.role === 'admin')) {
+      writeCachedJson(CACHED_PROFILE_KEY, {
+        uid: nextProfile.uid,
+        username: nextProfile.username,
+        email: nextProfile.email,
+        role: nextProfile.role,
+        status: nextProfile.status,
+        adminNote: nextProfile.adminNote ?? '',
+      });
+    } else if (nextProfile) {
+      writeCachedJson(CACHED_PROFILE_KEY, null);
+    }
   }, []);
 
   // Ensure user profile exists in Firestore after sign-in / registration (deduplicated per uid)
@@ -352,6 +409,10 @@ export default function App() {
       try {
         snap = await getDoc(userRef);
       } catch (error) {
+        const cached = readCachedJson<UserProfile>(CACHED_PROFILE_KEY);
+        if (cached && cached.uid === user.uid && (cached.status === 'active' || cached.role === 'admin')) {
+          return cached;
+        }
         handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
       }
 
@@ -464,6 +525,7 @@ export default function App() {
         setProfileLoadError(null);
         setAdminUsers([]);
         setServiceLogs([]);
+        setChatMessages([]);
         setCustomBrands([]);
         setCustomCodes([]);
         setAuthReady(true);
@@ -476,23 +538,30 @@ export default function App() {
       try {
         const loadedProfile = await ensureUserProfile(user);
         setProfile(loadedProfile);
+        cacheActiveProfile(loadedProfile);
       } catch (err) {
-        console.error('Failed to load profile:', err);
-        setProfile(null);
-        setProfileLoadError(
-          langRef.current === 'fr'
-            ? 'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet et réessayez.'
-            : langRef.current === 'en'
-            ? 'Unable to load your account data. Check your internet connection and try again.'
-            : 'تعذر تحميل بيانات حسابك من الخادم. تحقق من الاتصال بالإنترنت ثم اضغط «إعادة المحاولة».'
-        );
+        const cached = readCachedJson<UserProfile>(CACHED_PROFILE_KEY);
+        if (cached && cached.uid === user.uid && (cached.status === 'active' || cached.role === 'admin')) {
+          setProfile(cached);
+          setProfileLoadError(null);
+        } else {
+          console.error('Failed to load profile:', err);
+          setProfile(null);
+          setProfileLoadError(
+            langRef.current === 'fr'
+              ? 'Impossible de charger les données de votre compte. Vérifiez votre connexion Internet et réessayez.'
+              : langRef.current === 'en'
+              ? 'Unable to load your account data. Check your internet connection and try again.'
+              : 'تعذر تحميل بيانات حسابك من الخادم. تحقق من الاتصال بالإنترنت ثم اضغط «إعادة المحاولة».'
+          );
+        }
       } finally {
         setProfileLoading(false);
         setAuthReady(true);
       }
     });
     return unsub;
-  }, [ensureUserProfile]);
+  }, [ensureUserProfile, cacheActiveProfile]);
 
   // Live profile listener so when Admin activates a pending technician, the gate unlocks automatically!
   const currentUid = firebaseUser?.uid;
@@ -502,7 +571,9 @@ export default function App() {
       doc(db, 'users', currentUid),
       (snap) => {
         if (snap.exists()) {
-          setProfile(snap.data() as UserProfile);
+          const nextProfile = snap.data() as UserProfile;
+          setProfile(nextProfile);
+          cacheActiveProfile(nextProfile);
           setProfileLoadError(null);
         }
       },
@@ -511,7 +582,7 @@ export default function App() {
       }
     );
     return unsub;
-  }, [authReady, currentUid]);
+  }, [authReady, currentUid, cacheActiveProfile]);
 
   const isAdmin = profile?.role === 'admin';
   const isAuthorized = Boolean(profile && (profile.status === 'active' || isAdmin));
@@ -632,6 +703,58 @@ export default function App() {
     );
     return unsub;
   }, [authReady, currentUid, isAuthorized, isAdmin]);
+
+  // Subscribe to Technicians Chat messages (works offline via IndexedDB persistent cache)
+  useEffect(() => {
+    if (!authReady || !currentUid || !isAuthorized) return;
+    const path = 'chatMessages';
+    const q = query(collection(db, path), orderBy('clientCreatedAt', 'desc'), limit(100));
+    const unsub = onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (snap) => {
+        const list: ChatMessage[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const topicRaw = data.topic;
+            const topic: ChatTopic =
+              topicRaw === 'faults' || topicRaw === 'ideas' || topicRaw === 'tips'
+                ? topicRaw
+                : 'general';
+            return {
+              id: d.id,
+              authorId: data.authorId ?? '',
+              authorName: data.authorName ?? 'فني',
+              authorRole: (data.authorRole === 'admin' ? 'admin' : 'technician') as UserRole,
+              topic,
+              text: data.text ?? '',
+              brandTag: typeof data.brandTag === 'string' && data.brandTag ? data.brandTag : undefined,
+              codeTag: typeof data.codeTag === 'string' && data.codeTag ? data.codeTag : undefined,
+              replyToId: typeof data.replyToId === 'string' && data.replyToId ? data.replyToId : undefined,
+              replyToAuthor:
+                typeof data.replyToAuthor === 'string' && data.replyToAuthor
+                  ? data.replyToAuthor
+                  : undefined,
+              replyToSnippet:
+                typeof data.replyToSnippet === 'string' && data.replyToSnippet
+                  ? data.replyToSnippet
+                  : undefined,
+              clientCreatedAt:
+                typeof data.clientCreatedAt === 'number' && data.clientCreatedAt > 0
+                  ? data.clientCreatedAt
+                  : Date.now(),
+              hasPendingWrites: d.metadata.hasPendingWrites,
+            };
+          })
+          .reverse();
+        setChatMessages(list);
+      },
+      (error) => {
+        logFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsub;
+  }, [authReady, currentUid, isAuthorized]);
 
   // Admin-only: live list of all registered technicians
   useEffect(() => {
@@ -791,6 +914,7 @@ export default function App() {
   const handleLogout = async () => {
     setAuthBusy(true);
     try {
+      writeCachedJson(CACHED_PROFILE_KEY, null);
       await signOut(auth);
       setActiveView('codes');
     } finally {
@@ -1347,6 +1471,77 @@ export default function App() {
     }
   };
 
+  const handleSendChatMessage = async (payload: {
+    topic: ChatTopic;
+    text: string;
+    brandTag?: string;
+    codeTag?: string;
+    replyTo?: { id: string; author: string; snippet: string };
+  }) => {
+    if (!profile || !isAuthorized) return;
+    const cleanText = payload.text.trim().slice(0, 1000);
+    if (!cleanText) return;
+
+    const cleanName = (profile.username || 'فني').trim().slice(0, 60) || 'فني';
+    const docData: Record<string, unknown> = {
+      authorId: profile.uid,
+      authorName: cleanName,
+      authorRole: isAdmin ? 'admin' : 'technician',
+      topic: payload.topic,
+      text: cleanText,
+      clientCreatedAt: Date.now(),
+      createdAt: serverTimestamp(),
+    };
+
+    const cleanBrand = payload.brandTag?.trim().slice(0, 40);
+    if (cleanBrand) docData.brandTag = cleanBrand;
+
+    const cleanCode = payload.codeTag?.trim().slice(0, 30);
+    if (cleanCode) docData.codeTag = cleanCode;
+
+    if (payload.replyTo?.id) {
+      docData.replyToId = payload.replyTo.id.slice(0, 128);
+      if (payload.replyTo.author) {
+        docData.replyToAuthor = payload.replyTo.author.trim().slice(0, 60);
+      }
+      if (payload.replyTo.snippet) {
+        docData.replyToSnippet = payload.replyTo.snippet.trim().slice(0, 140);
+      }
+    }
+
+    const colRef = collection(db, 'chatMessages');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      // Queue in Firestore IndexedDB immediately without awaiting server ACK
+      void addDoc(colRef, docData).catch((error) => {
+        logFirestoreError(error, OperationType.CREATE, 'chatMessages');
+      });
+      return;
+    }
+
+    try {
+      await addDoc(colRef, docData);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, 'chatMessages');
+    }
+  };
+
+  const handleDeleteChatMessage = async (messageId: string) => {
+    if (!profile || !isAuthorized) return;
+    const path = `chatMessages/${messageId}`;
+    const docRef = doc(db, 'chatMessages', messageId);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      void deleteDoc(docRef).catch((error) => {
+        logFirestoreError(error, OperationType.DELETE, path);
+      });
+      return;
+    }
+    try {
+      await deleteDoc(docRef);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  };
+
   // Deduplicated series list per brand (combining declared brand.series + series found on codes)
   const { seriesByBrand, seriesCountByBrand } = useMemo(() => {
     const map: Record<string, string[]> = {};
@@ -1747,6 +1942,7 @@ export default function App() {
         totalBrands={allBrands.length}
         bookmarkCount={bookmarks.length}
         logCount={serviceLogs.length}
+        chatCount={chatMessages.length}
         pendingUsersCount={pendingUsersCount}
         profile={profile}
         settings={settings}
@@ -2554,6 +2750,19 @@ export default function App() {
             </div>
           )}
 
+          {activeView === 'chat' && (
+            <div className="mx-auto max-w-5xl p-3 sm:p-5">
+              <TechChat
+                messages={chatMessages}
+                profile={profile}
+                brands={allBrands}
+                isAdmin={isAdmin}
+                onSendMessage={handleSendChatMessage}
+                onDeleteMessage={handleDeleteChatMessage}
+              />
+            </div>
+          )}
+
           {activeView === 'log' && (
             <div className="mx-auto max-w-6xl p-4 sm:p-6">
               <ServiceLog
@@ -2663,7 +2872,7 @@ export default function App() {
           {[
             { id: 'codes' as AppView, label: t('الأكواد', 'Codes', 'Codes'), icon: Search },
             { id: 'diagram' as AppView, label: t('المخطط', 'Schéma', 'Diagram'), icon: Layers },
-            { id: 'wizard' as AppView, label: t('التشخيص', 'Diag.', 'Diag.'), icon: Stethoscope },
+            { id: 'chat' as AppView, label: t('الدردشة', 'Chat', 'Chat'), icon: MessageSquare },
             { id: 'tools' as AppView, label: t('الأدوات', 'Outils', 'Tools'), icon: SlidersHorizontal },
             isAdmin
               ? { id: 'admin' as AppView, label: t('الإدارة', 'Admin', 'Admin'), icon: Shield }
