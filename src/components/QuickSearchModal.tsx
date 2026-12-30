@@ -5,6 +5,7 @@ import { BRAND_MAP, CATEGORY_MAP } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName, getCategoryLabel } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
+import { getSeriesModels } from '../utils/branding';
 
 interface QuickSearchModalProps {
   isOpen: boolean;
@@ -49,11 +50,13 @@ export function QuickSearchModal({
       .filter(({ raw, loc }) => {
         const brand = brandMap[raw.brandId];
         const category = CATEGORY_MAP[raw.category];
+        const sModels = brand && raw.series ? getSeriesModels(brand, raw.series) : [];
         return (
           raw.code.toLowerCase().includes(q) ||
           raw.title.toLowerCase().includes(q) ||
           (raw.series && raw.series.toLowerCase().includes(q)) ||
           (raw.model && raw.model.toLowerCase().includes(q)) ||
+          sModels.some((m) => m.toLowerCase().includes(q)) ||
           loc.title.toLowerCase().includes(q) ||
           loc.summary.toLowerCase().includes(q) ||
           brand?.nameAr.toLowerCase().includes(q) ||
@@ -115,6 +118,13 @@ export function QuickSearchModal({
             results.map(({ raw, loc }) => {
               const brand = brandMap[raw.brandId];
               const category = CATEGORY_MAP[raw.category];
+              const qLower = query.trim().toLowerCase();
+              const matchedSeriesModel =
+                qLower && brand && raw.series
+                  ? getSeriesModels(brand, raw.series).find((m) =>
+                      m.toLowerCase().includes(qLower)
+                    )
+                  : undefined;
               return (
                 <button
                   key={raw.id}
@@ -141,11 +151,11 @@ export function QuickSearchModal({
                             <span>{raw.series}</span>
                           </>
                         )}
-                        {raw.model && (
+                        {(raw.model || matchedSeriesModel) && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="code-ltr font-medium text-slate-700 dark:text-slate-300">
-                              {raw.model}
+                            <span className="code-ltr font-medium text-emerald-700 dark:text-emerald-400">
+                              {raw.model || matchedSeriesModel}
                             </span>
                           </>
                         )}

@@ -27,6 +27,7 @@ import {
 } from 'firebase/firestore';
 import {
   Bookmark,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -211,6 +212,9 @@ export default function App() {
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
   const [modelFilter, setModelFilter] = useState<string>('all');
   const [browseStep, setBrowseStep] = useState<'brands' | 'series' | 'codes'>('brands');
+  const [showSeriesModelEditor, setShowSeriesModelEditor] = useState(false);
+  const [seriesModelDraft, setSeriesModelDraft] = useState('');
+  const [seriesModelBusy, setSeriesModelBusy] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
 
@@ -1191,11 +1195,20 @@ export default function App() {
     }
   };
 
-  const handleQuickAddSeries = async (brand: Brand, seriesName: string) => {
+  const handleQuickAddSeries = async (brand: Brand, seriesName: string, modelsInput?: string) => {
     const clean = seriesName.trim().slice(0, 60);
     if (!clean) return;
     const current = brand.series ?? [];
     if (current.some((s) => s.trim().toLowerCase() === clean.toLowerCase())) return;
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    const additions = (modelsInput ?? '')
+      .split(/[,،]/)
+      .map((m) => m.trim())
+      .filter(Boolean);
+    if (additions.length > 0) {
+      const key = normalizeSeriesKey(clean);
+      nextSeriesModels[key] = sanitizeModelList([...(nextSeriesModels[key] ?? []), ...additions], 40);
+    }
     await handleSaveBrand({
       id: brand.id,
       nameAr: brand.nameAr,
@@ -1206,7 +1219,7 @@ export default function App() {
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
       models: sanitizeModelList(brand.models),
-      seriesModels: sanitizeSeriesModels(brand.seriesModels),
+      seriesModels: nextSeriesModels,
     });
   };
 
@@ -1724,16 +1737,21 @@ export default function App() {
     return { seriesCodeCounts: counts, unassignedCountForActiveBrand: unassigned };
   }, [brandFilter, allErrorCodes]);
 
+  const activeSeriesModels = useMemo(() => {
+    if (brandFilter === 'all' || seriesFilter === 'all' || seriesFilter === GENERAL_SERIES_KEY) {
+      return [];
+    }
+    const b = brandMap[brandFilter];
+    return b ? getSeriesModels(b, seriesFilter) : [];
+  }, [brandFilter, seriesFilter, brandMap]);
+
   // Available AC models for the current brand / series view (brand models + series models + models attached to codes)
   const availableModelsForScope = useMemo(() => {
     if (brandFilter === 'all') return [];
     const b = brandMap[brandFilter];
     if (!b) return [];
     const fromBrand = sanitizeModelList(b.models);
-    const fromSeries =
-      seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
-        ? getSeriesModels(b, seriesFilter)
-        : [];
+    const fromSeries = activeSeriesModels;
     const fromCodes = allErrorCodes
       .filter((c) => {
         if (c.brandId !== brandFilter) return false;
@@ -1743,13 +1761,17 @@ export default function App() {
         }
         return true;
       })
-      .map((c) => (c.model ?? '').trim())
-      .filter(Boolean);
+      .flatMap((c) =>
+        (c.model ?? '')
+          .split(/[,،]/)
+          .map((m) => m.trim())
+          .filter(Boolean)
+      );
     return sanitizeModelList([...fromSeries, ...fromBrand, ...fromCodes], 80);
-  }, [brandFilter, seriesFilter, brandMap, allErrorCodes]);
+  }, [brandFilter, seriesFilter, brandMap, activeSeriesModels, allErrorCodes]);
 
   // Filtered Error Codes
-  const { filteredCodes, modelFilterFellBackToGeneral } = useMemo(() => {
+  const { filteredCodes, modelFilterFellBackToGeneral, modelFilterIsSharedSeries } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const base = allErrorCodes.filter((item) => {
       if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
@@ -1768,11 +1790,13 @@ export default function App() {
       const brand = brandMap[item.brandId];
       const cat = CATEGORY_MAP[item.category];
       const loc = getLocalizedErrorCode(item, lang);
+      const itemSeriesModels = brand && item.series ? getSeriesModels(brand, item.series) : [];
       return (
         item.code.toLowerCase().includes(q) ||
         item.title.toLowerCase().includes(q) ||
         (item.series && item.series.toLowerCase().includes(q)) ||
         (item.model && item.model.toLowerCase().includes(q)) ||
+        itemSeriesModels.some((m) => m.toLowerCase().includes(q)) ||
         loc.title.toLowerCase().includes(q) ||
         item.summary.toLowerCase().includes(q) ||
         loc.summary.toLowerCase().includes(q) ||
@@ -1786,21 +1810,51 @@ export default function App() {
 
     if (modelFilter !== 'all') {
       const mKey = modelFilter.trim().toLowerCase();
-      const exactMatches = base.filter((item) => (item.model ?? '').trim().toLowerCase() === mKey);
-      if (exactMatches.length > 0) {
-        return { filteredCodes: exactMatches, modelFilterFellBackToGeneral: false };
+      const getTokens = (raw?: string) =>
+        (raw ?? '')
+          .split(/[,،]/)
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean);
+
+      const isKnownSeriesModel = activeSeriesModels.some((m) => m.toLowerCase() === mKey);
+      if (isKnownSeriesModel) {
+        const compatible = base.filter((item) => {
+          const tokens = getTokens(item.model);
+          return tokens.length === 0 || tokens.includes(mKey);
+        });
+        return {
+          filteredCodes: compatible,
+          modelFilterFellBackToGeneral: false,
+          modelFilterIsSharedSeries: true,
+        };
       }
+
+      const exactMatches = base.filter((item) => getTokens(item.model).includes(mKey));
+      if (exactMatches.length > 0) {
+        return {
+          filteredCodes: exactMatches,
+          modelFilterFellBackToGeneral: false,
+          modelFilterIsSharedSeries: false,
+        };
+      }
+
       // No dedicated codes assigned to this exact model yet — show general codes for this brand/series
       return {
-        filteredCodes: base.filter((item) => !(item.model ?? '').trim()),
+        filteredCodes: base.filter((item) => getTokens(item.model).length === 0),
         modelFilterFellBackToGeneral: true,
+        modelFilterIsSharedSeries: false,
       };
     }
 
-    return { filteredCodes: base, modelFilterFellBackToGeneral: false };
+    return {
+      filteredCodes: base,
+      modelFilterFellBackToGeneral: false,
+      modelFilterIsSharedSeries: false,
+    };
   }, [
     allErrorCodes,
     brandMap,
+    activeSeriesModels,
     searchQuery,
     brandFilter,
     seriesFilter,
@@ -2046,6 +2100,8 @@ export default function App() {
   const handleEnterSeries = (seriesKey: string) => {
     setSeriesFilter(seriesKey);
     setModelFilter('all');
+    setShowSeriesModelEditor(false);
+    setSeriesModelDraft('');
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2056,6 +2112,8 @@ export default function App() {
   const handleEnterModel = (seriesKey: string | null, modelName: string) => {
     setSeriesFilter(seriesKey ?? 'all');
     setModelFilter(modelName);
+    setShowSeriesModelEditor(false);
+    setSeriesModelDraft('');
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2068,6 +2126,8 @@ export default function App() {
     setBrandFilter('all');
     setSeriesFilter('all');
     setModelFilter('all');
+    setShowSeriesModelEditor(false);
+    setSeriesModelDraft('');
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2078,6 +2138,8 @@ export default function App() {
     if (activeBrand && (seriesByBrand[activeBrand.id]?.length ?? 0) > 0 && !onlyBookmarks) {
       setSeriesFilter('all');
       setModelFilter('all');
+      setShowSeriesModelEditor(false);
+      setSeriesModelDraft('');
       setSearchQuery('');
       setCategoryFilter('all');
       setBrowseStep('series');
@@ -2445,28 +2507,171 @@ export default function App() {
                     )}
 
                     {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openCreateCodeModal({
-                            brandId: brandFilter !== 'all' ? brandFilter : undefined,
-                            series:
-                              seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
-                                ? seriesFilter
-                                : undefined,
-                            model: modelFilter !== 'all' ? modelFilter : undefined,
-                            category: categoryFilter !== 'all' ? categoryFilter : undefined,
-                          })
-                        }
-                        className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
-                      >
-                        <Plus className="h-4 w-4" />
-                        <span className="hidden sm:inline">
-                          {t('إضافة كود', 'Ajouter un code', 'Add code')}
-                        </span>
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {activeBrand && seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY && (
+                          <button
+                            type="button"
+                            onClick={() => setShowSeriesModelEditor((v) => !v)}
+                            className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                              showSeriesModelEditor
+                                ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                            }`}
+                          >
+                            <Tag className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">
+                              {t('موديلات السلسلة', 'Modèles', 'Models')}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCreateCodeModal({
+                              brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                              series:
+                                seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                                  ? seriesFilter
+                                  : undefined,
+                              model:
+                                modelFilter !== 'all' && !modelFilterIsSharedSeries
+                                  ? modelFilter
+                                  : undefined,
+                              category: categoryFilter !== 'all' ? categoryFilter : undefined,
+                            })
+                          }
+                          className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0b63ce] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                        >
+                          <Plus className="h-4 w-4" />
+                          <span className="hidden sm:inline">
+                            {t('إضافة كود', 'Ajouter un code', 'Add code')}
+                          </span>
+                        </button>
+                      </div>
                     )}
                   </div>
+
+                  {/* Inline Series Compatible Models Bar (visible inside a named series) */}
+                  {activeBrand &&
+                    seriesFilter !== 'all' &&
+                    seriesFilter !== GENERAL_SERIES_KEY &&
+                    (activeSeriesModels.length > 0 || (isAdmin && showSeriesModelEditor)) && (
+                      <div className="mt-3 space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                            <Tag className="h-3.5 w-3.5" />
+                            {t(
+                              `موديلات «${seriesFilter}» (نفس الأكواد):`,
+                              `Modèles « ${seriesFilter} » (mêmes codes) :`,
+                              `“${seriesFilter}” models (shared codes):`
+                            )}
+                          </span>
+                          {activeSeriesModels.map((m) => {
+                            const isSelected = modelFilter.toLowerCase() === m.toLowerCase();
+                            return (
+                              <span
+                                key={m}
+                                className={`code-ltr inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-semibold transition-colors ${
+                                  isSelected
+                                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                                    : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setModelFilter(isSelected ? 'all' : m)}
+                                  className="hover:underline"
+                                >
+                                  {m}
+                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    disabled={seriesModelBusy}
+                                    onClick={async () => {
+                                      setSeriesModelBusy(true);
+                                      try {
+                                        await handleRemoveSeriesModel(activeBrand, seriesFilter, m);
+                                        if (modelFilter.toLowerCase() === m.toLowerCase()) {
+                                          setModelFilter('all');
+                                        }
+                                      } finally {
+                                        setSeriesModelBusy(false);
+                                      }
+                                    }}
+                                    aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                                    className={
+                                      isSelected
+                                        ? 'text-emerald-100 hover:text-white'
+                                        : 'text-emerald-500 hover:text-red-600'
+                                    }
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </span>
+                            );
+                          })}
+                          {isAdmin && !showSeriesModelEditor && (
+                            <button
+                              type="button"
+                              onClick={() => setShowSeriesModelEditor(true)}
+                              className="inline-flex h-6 items-center gap-1 rounded-lg border border-dashed border-emerald-400 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                            >
+                              <Plus className="h-3 w-3" />
+                              {t('إضافة موديل', 'Ajouter', 'Add')}
+                            </button>
+                          )}
+                        </div>
+
+                        {isAdmin && showSeriesModelEditor && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const clean = seriesModelDraft.trim();
+                              if (!clean) return;
+                              setSeriesModelBusy(true);
+                              try {
+                                await handleAddSeriesModel(activeBrand, seriesFilter, clean);
+                                setSeriesModelDraft('');
+                              } finally {
+                                setSeriesModelBusy(false);
+                              }
+                            }}
+                            className="flex flex-wrap items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              maxLength={240}
+                              value={seriesModelDraft}
+                              onChange={(e) => setSeriesModelDraft(e.target.value)}
+                              placeholder={t(
+                                'أضف موديلات تعمل بنفس الأكواد (مثال: CS12-AF, CS18-AF)...',
+                                'Modèles partageant ces codes (ex. CS12-AF, CS18-AF)...',
+                                'Models sharing these codes (e.g. CS12-AF, CS18-AF)...'
+                              )}
+                              className="code-ltr h-8 min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <button
+                              type="submit"
+                              disabled={seriesModelBusy || !seriesModelDraft.trim()}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {t('حفظ', 'Enregistrer', 'Save')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowSeriesModelEditor(false)}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                              aria-label={t('إغلاق', 'Fermer', 'Close')}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    )}
                 </div>
 
                 {/* Compact Search + Simplified Filters */}
@@ -2587,38 +2792,66 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Optional AC Model Selector Bar (for precise model diagnostics) */}
-                  {availableModelsForScope.length > 0 && (
-                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
-                      <span className="inline-flex shrink-0 items-center gap-1 pe-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        <Tag className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
-                        {t('الموديل:', 'Modèle :', 'Model:')}
+                  {/* Optional AC Model Selector Bar (shows extra brand/code models not already in the series bar) */}
+                  {(() => {
+                    const seriesKeySet = new Set(activeSeriesModels.map((m) => m.toLowerCase()));
+                    const extraModels =
+                      seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
+                        ? availableModelsForScope.filter((m) => !seriesKeySet.has(m.toLowerCase()))
+                        : availableModelsForScope;
+                    if (extraModels.length === 0) return null;
+                    return (
+                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                        <span className="inline-flex shrink-0 items-center gap-1 pe-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <Tag className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
+                          {t('الموديل:', 'Modèle :', 'Model:')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setModelFilter('all')}
+                          className={`min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                            modelFilter === 'all'
+                              ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                          }`}
+                        >
+                          {t('كل الموديلات', 'Tous', 'All models')}
+                        </button>
+                        {extraModels.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setModelFilter(modelFilter === m ? 'all' : m)}
+                            className={`code-ltr min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                              modelFilter.toLowerCase() === m.toLowerCase()
+                                ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                  {modelFilter !== 'all' && modelFilterIsSharedSeries && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        {t(
+                          `أكواد سلسلة «${seriesFilter}» مشتركة ومتوافقة مع الموديل «${modelFilter}».`,
+                          `Les codes de la série « ${seriesFilter} » s’appliquent au modèle « ${modelFilter} ».`,
+                          `All “${seriesFilter}” series codes are shared with and compatible with model “${modelFilter}”.`
+                        )}
                       </span>
                       <button
                         type="button"
                         onClick={() => setModelFilter('all')}
-                        className={`min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                          modelFilter === 'all'
-                            ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                        }`}
+                        className="shrink-0 font-bold underline"
                       >
-                        {t('كل الموديلات', 'Tous', 'All models')}
+                        {t('عرض الكل', 'Tout afficher', 'Show all')}
                       </button>
-                      {availableModelsForScope.map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setModelFilter(modelFilter === m ? 'all' : m)}
-                          className={`code-ltr min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                            modelFilter.toLowerCase() === m.toLowerCase()
-                              ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      ))}
                     </div>
                   )}
 

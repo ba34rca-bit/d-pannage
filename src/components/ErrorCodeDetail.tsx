@@ -6,6 +6,7 @@ import {
   Printer,
   RotateCcw,
   ShieldAlert,
+  Tag,
   Wrench,
   X,
   Copy,
@@ -20,6 +21,7 @@ import {
   translateUnitType,
 } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
+import { getSeriesModels } from '../utils/branding';
 
 interface ErrorCodeDetailProps {
   errorCode: ErrorCode;
@@ -67,6 +69,14 @@ export function ErrorCodeDetail({
   const brandLabel = getBrandDisplayName(brand, lang, code.brandId);
   const seriesLabel = code.series?.trim() || '';
   const modelLabel = code.model?.trim() || '';
+  const codeModelTokens = modelLabel
+    ? modelLabel
+        .split(/[,،]/)
+        .map((m) => m.trim())
+        .filter(Boolean)
+    : [];
+  const seriesModels = brand && seriesLabel ? getSeriesModels(brand, seriesLabel) : [];
+  const compatibleModels = codeModelTokens.length > 0 ? codeModelTokens : seriesModels;
   const categoryLabel = getCategoryLabel(category, lang, code.category);
 
   const completedCount = checkedSteps.length;
@@ -74,11 +84,13 @@ export function ErrorCodeDetail({
   const progressPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
 
   const handleCopySummary = () => {
-    const scopeLine = [brandLabel, seriesLabel, modelLabel].filter(Boolean).join(' — ');
+    const scopeLine = [brandLabel, seriesLabel].filter(Boolean).join(' — ');
+    const modelsLine = compatibleModels.join(', ');
     const text =
       lang === 'fr'
         ? [
             `[${scopeLine}] Code erreur : ${code.code}`,
+            ...(modelsLine ? [`Modèles compatibles : ${modelsLine}`] : []),
             `Titre : ${code.title}`,
             `Catégorie : ${categoryLabel}`,
             `Description : ${code.summary}`,
@@ -89,6 +101,7 @@ export function ErrorCodeDetail({
         : lang === 'en'
         ? [
             `[${scopeLine}] Error code: ${code.code}`,
+            ...(modelsLine ? [`Compatible models: ${modelsLine}`] : []),
             `Title: ${code.title}`,
             `Category: ${categoryLabel}`,
             `Summary: ${code.summary}`,
@@ -98,6 +111,7 @@ export function ErrorCodeDetail({
           ].join('\n')
         : [
             `[${scopeLine}] كود العطل: ${code.code}`,
+            ...(modelsLine ? [`الموديلات المتوافقة: ${modelsLine}`] : []),
             `العنوان: ${code.title}`,
             `التصنيف: ${categoryLabel}`,
             `الشرح: ${code.summary}`,
@@ -146,12 +160,17 @@ export function ErrorCodeDetail({
                   </span>
                 </>
               )}
-              {modelLabel && (
+              {codeModelTokens.length > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="code-ltr rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    {modelLabel}
-                  </span>
+                  {codeModelTokens.map((m) => (
+                    <span
+                      key={m}
+                      className="code-ltr rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      {m}
+                    </span>
+                  ))}
                 </>
               )}
               <span aria-hidden="true">·</span>
@@ -182,6 +201,29 @@ export function ErrorCodeDetail({
                 </>
               )}
             </div>
+
+            {seriesModels.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  <Tag className="h-3 w-3" />
+                  {codeModelTokens.length > 0
+                    ? t('موديلات السلسلة (نفس الأكواد):', 'Modèles de la série :', 'Series models:')
+                    : t(
+                        'متوافق مع موديلات السلسلة:',
+                        'Compatible avec les modèles :',
+                        'Compatible series models:'
+                      )}
+                </span>
+                {seriesModels.map((m) => (
+                  <span
+                    key={m}
+                    className="code-ltr rounded-md border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                  >
+                    {m}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {onClose && (

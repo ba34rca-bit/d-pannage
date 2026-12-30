@@ -441,6 +441,13 @@ export function CodeEditorModal({
                     ))}
                   </datalist>
                 )}
+                <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                  {t(
+                    'اتركه فارغاً ليُطبَّق الكود على جميع موديلات السلسلة (أو افصل بين الموديلات بفاصلة).',
+                    'Laisser vide pour tous les modèles de la série (ou séparer par des virgules).',
+                    'Leave blank to apply to all series models (or separate models with commas).'
+                  )}
+                </p>
               </div>
 
               <div>

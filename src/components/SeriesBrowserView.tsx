@@ -34,7 +34,7 @@ interface SeriesBrowserViewProps {
   onBackToBrands: () => void;
   onSelectSeries: (seriesKey: string) => void;
   onSelectModel?: (seriesKey: string | null, modelName: string) => void;
-  onAddSeries?: (brand: Brand, seriesName: string) => Promise<void>;
+  onAddSeries?: (brand: Brand, seriesName: string, modelsInput?: string) => Promise<void>;
   onRemoveSeries?: (brand: Brand, seriesName: string) => Promise<void>;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
   onUpdateBrandLogo?: (brand: Brand, logoUrl: string) => Promise<void>;
@@ -71,6 +71,7 @@ export function SeriesBrowserView({
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newSeriesName, setNewSeriesName] = useState('');
+  const [newSeriesModels, setNewSeriesModels] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmBrandDelete, setConfirmBrandDelete] = useState(false);
   const [confirmSeriesDelete, setConfirmSeriesDelete] = useState<string | null>(null);
@@ -102,8 +103,9 @@ export function SeriesBrowserView({
     if (!clean || !onAddSeries) return;
     setBusy(true);
     try {
-      await onAddSeries(brand, clean);
+      await onAddSeries(brand, clean, newSeriesModels.trim() || undefined);
       setNewSeriesName('');
+      setNewSeriesModels('');
       setShowAddForm(false);
     } finally {
       setBusy(false);
@@ -506,39 +508,63 @@ export function SeriesBrowserView({
         {isAdmin && showAddForm && onAddSeries && (
           <form
             onSubmit={handleAddSubmit}
-            className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800"
+            className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800"
           >
-            <input
-              type="text"
-              required
-              maxLength={60}
-              value={newSeriesName}
-              onChange={(e) => setNewSeriesName(e.target.value)}
-              placeholder={t(
-                'اسم السلسلة الجديدة (مثال: Tropical)',
-                'Nom de la nouvelle série (ex. Tropical)',
-                'New series name (e.g. Tropical)'
-              )}
-              className="h-9 min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
-            />
-            <button
-              type="submit"
-              disabled={busy || !newSeriesName.trim()}
-              className="h-9 rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
-            >
-              {t('حفظ السلسلة', 'Ajouter', 'Save')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowAddForm(false);
-                setNewSeriesName('');
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
-              aria-label={t('إلغاء', 'Annuler', 'Cancel')}
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                required
+                maxLength={60}
+                value={newSeriesName}
+                onChange={(e) => setNewSeriesName(e.target.value)}
+                placeholder={t(
+                  'اسم السلسلة الجديدة (مثال: Tropical)',
+                  'Nom de la nouvelle série (ex. Tropical)',
+                  'New series name (e.g. Tropical)'
+                )}
+                className="h-9 min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={busy || !newSeriesName.trim()}
+                className="h-9 rounded-xl bg-[#0b63ce] px-4 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+              >
+                {t('حفظ السلسلة', 'Ajouter', 'Save')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddForm(false);
+                  setNewSeriesName('');
+                  setNewSeriesModels('');
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                aria-label={t('إلغاء', 'Annuler', 'Cancel')}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <input
+                type="text"
+                maxLength={320}
+                value={newSeriesModels}
+                onChange={(e) => setNewSeriesModels(e.target.value)}
+                placeholder={t(
+                  'الموديلات التي تعمل بنفس الأكواد (اختياري): CS12-AF, CS18-AF, CS24-AF',
+                  'Modèles partageant les mêmes codes (optionnel) : CS12-AF, CS18-AF',
+                  'Models sharing the same codes (optional): CS12-AF, CS18-AF'
+                )}
+                className="code-ltr h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+              />
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {t(
+                  'افصل بين أسماء الموديلات بفاصلة — كل أكواد هذه السلسلة ستنطبق تلقائياً على جميع هذه الموديلات.',
+                  'Séparez les modèles par des virgules — tous les codes de la série s’appliqueront automatiquement.',
+                  'Separate models with commas — all codes in this series will automatically apply to every model listed.'
+                )}
+              </p>
+            </div>
           </form>
         )}
 
@@ -707,6 +733,13 @@ export function SeriesBrowserView({
                   onClick={(e) => e.stopPropagation()}
                   className="space-y-2 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/50"
                 >
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {t(
+                      `موديلات تشترك في نفس أكواد «${s}» (افصل بفاصلة):`,
+                      `Modèles partageant les mêmes codes que « ${s} » :`,
+                      `Models sharing the same codes for “${s}”:`
+                    )}
+                  </p>
                   <form
                     onSubmit={(e) => void handleAddSeriesModelSubmit(e, s)}
                     className="flex items-center gap-1.5"
@@ -717,9 +750,9 @@ export function SeriesBrowserView({
                       value={seriesModelDraft}
                       onChange={(e) => setSeriesModelDraft(e.target.value)}
                       placeholder={t(
-                        'موديل جديد (مثال: CS12-AF, CS18-AF)...',
-                        'Nouveau modèle (ex. CS12-AF)...',
-                        'New model (e.g. CS12-AF)...'
+                        'CS12-AF, CS18-AF, CS24-AF...',
+                        'CS12-AF, CS18-AF, CS24-AF...',
+                        'CS12-AF, CS18-AF, CS24-AF...'
                       )}
                       className="code-ltr h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
                     />

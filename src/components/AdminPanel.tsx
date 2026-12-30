@@ -1870,9 +1870,9 @@ export function AdminPanel({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] font-semibold text-[#0b63ce] dark:text-blue-300">
                               {t(
-                                `موديلات «${editingSeriesModelsKey.series}»:`,
-                                `Modèles « ${editingSeriesModelsKey.series} » :`,
-                                `Models for “${editingSeriesModelsKey.series}”:`
+                                `موديلات متوافقة (تشترك في نفس أكواد «${editingSeriesModelsKey.series}»):`,
+                                `Modèles partageant les codes de « ${editingSeriesModelsKey.series} » :`,
+                                `Models sharing codes for “${editingSeriesModelsKey.series}”:`
                               )}
                             </span>
                             <input
