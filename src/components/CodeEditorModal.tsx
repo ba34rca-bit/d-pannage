@@ -6,6 +6,7 @@ import type {
   ErrorCode,
   FaultCategory,
   SeverityLevel,
+  SystemType,
 } from '../types';
 import { AC_COMPONENTS, CATEGORIES } from '../data/brands';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -16,10 +17,12 @@ import {
 } from '../data/translations';
 import { getLocalizedErrorCode } from '../data/errorCodesFr';
 import { getSeriesModels, sanitizeModelList } from '../utils/branding';
+import { getSystemTypeLabel } from './BrandBrowserBar';
 
 export interface CodeEditorPayload {
   code: string;
   brandId: string;
+  systemType?: SystemType;
   series?: string;
   model?: string;
   category: FaultCategory;
@@ -39,6 +42,7 @@ interface CodeEditorModalProps {
   mode: 'create' | 'edit';
   initialCode?: ErrorCode | null;
   presetBrandId?: string;
+  presetSystemType?: SystemType;
   presetSeries?: string;
   presetModel?: string;
   presetComponentId?: AcComponentId;
@@ -56,6 +60,7 @@ export function CodeEditorModal({
   mode,
   initialCode = null,
   presetBrandId,
+  presetSystemType,
   presetSeries,
   presetModel,
   presetComponentId,
@@ -71,6 +76,7 @@ export function CodeEditorModal({
 
   const [codeVal, setCodeVal] = useState('');
   const [brandId, setBrandId] = useState('lg');
+  const [systemType, setSystemType] = useState<SystemType>('split');
   const [series, setSeries] = useState('');
   const [model, setModel] = useState('');
   const [category, setCategory] = useState<FaultCategory>('sensors');
@@ -98,6 +104,9 @@ export function CodeEditorModal({
       const displayCode = getLocalizedErrorCode(initialCode, lang);
       setCodeVal(displayCode.code);
       setBrandId(displayCode.brandId || brands[0]?.id || 'lg');
+      setSystemType(
+        displayCode.systemType ?? brandMap[displayCode.brandId]?.systemType ?? 'split'
+      );
       setSeries(displayCode.series ?? '');
       setModel(displayCode.model ?? '');
       setCategory(displayCode.category);
@@ -110,8 +119,10 @@ export function CodeEditorModal({
       setCommonPart(displayCode.commonPart ?? '');
       setLedBlink(displayCode.ledBlink ?? '');
     } else {
+      const nextBrandId = presetBrandId && brandMap[presetBrandId] ? presetBrandId : brands[0]?.id || 'lg';
       setCodeVal('');
-      setBrandId(presetBrandId && brandMap[presetBrandId] ? presetBrandId : brands[0]?.id || 'lg');
+      setBrandId(nextBrandId);
+      setSystemType(presetSystemType ?? brandMap[nextBrandId]?.systemType ?? 'split');
       setSeries(presetSeries ?? '');
       setModel(presetModel ?? '');
       setCategory(presetCategory ?? 'sensors');
@@ -130,7 +141,7 @@ export function CodeEditorModal({
       setCommonPart('');
       setLedBlink('');
     }
-  }, [isOpen, mode, initialCode, presetBrandId, presetSeries, presetModel, presetComponentId, presetCategory, brands, brandMap, lang]);
+  }, [isOpen, mode, initialCode, presetBrandId, presetSystemType, presetSeries, presetModel, presetComponentId, presetCategory, brands, brandMap, lang]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -193,6 +204,7 @@ export function CodeEditorModal({
     const payload: CodeEditorPayload = {
       code: cleanCode,
       brandId: brandId.slice(0, 40),
+      systemType,
       series: series.trim() ? series.trim().slice(0, 60) : undefined,
       model: model.trim() ? model.trim().slice(0, 80) : undefined,
       category,
@@ -386,8 +398,12 @@ export function CodeEditorModal({
                 <select
                   value={brandId}
                   onChange={(e) => {
-                    setBrandId(e.target.value);
+                    const nextId = e.target.value;
+                    setBrandId(nextId);
                     setSeries('');
+                    if (mode === 'create' && !presetSystemType) {
+                      setSystemType(brandMap[nextId]?.systemType ?? 'split');
+                    }
                   }}
                   className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 >
@@ -396,6 +412,21 @@ export function CodeEditorModal({
                       {isAr ? `${b.nameAr} — ${b.nameEn}` : getBrandDisplayName(b, lang)}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {t('القسم / نوع النظام', 'Section / Type', 'Section / System')}
+                </label>
+                <select
+                  value={systemType}
+                  onChange={(e) => setSystemType(e.target.value as SystemType)}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:bg-slate-900"
+                >
+                  <option value="split">{getSystemTypeLabel('split', t)}</option>
+                  <option value="multi_split">{getSystemTypeLabel('multi_split', t)}</option>
+                  <option value="hvac">{getSystemTypeLabel('hvac', t)}</option>
                 </select>
               </div>
 

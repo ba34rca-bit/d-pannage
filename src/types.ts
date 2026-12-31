@@ -1,4 +1,5 @@
 export type SeverityLevel = 'critical' | 'warning' | 'info';
+export type SystemType = 'split' | 'multi_split' | 'hvac';
 
 export type FaultCategory =
   | 'sensors'
@@ -36,6 +37,7 @@ export interface Brand {
   seriesLogos?: Record<string, string>;
   models?: string[];
   seriesModels?: Record<string, string[]>;
+  systemType?: SystemType;
   isCustom?: boolean;
   isOverride?: boolean;
   isDeleted?: boolean;
@@ -65,6 +67,7 @@ export interface ErrorCode {
   safetyNote: string;
   commonPart: string;
   ledBlink?: string;
+  systemType?: SystemType;
   isCustom?: boolean;
   isOverride?: boolean;
   isDeleted?: boolean;

@@ -288,6 +288,10 @@
           "type": "string",
           "maxLength": 100
         },
+        "systemType": {
+          "type": "string",
+          "enum": ["split", "multi_split", "hvac"]
+        },
         "isOverride": {
           "type": "boolean"
         },
@@ -362,6 +366,10 @@
         },
         "seriesModels": {
           "type": "object"
+        },
+        "systemType": {
+          "type": "string",
+          "enum": ["split", "multi_split", "hvac"]
         },
         "isOverride": {
           "type": "boolean"

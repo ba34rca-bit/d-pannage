@@ -62,6 +62,7 @@ import type {
   PublicSettings,
   ServiceLogEntry,
   SeverityLevel,
+  SystemType,
   UserProfile,
   UserRole,
   UserStatus,
@@ -93,7 +94,7 @@ import { CodeEditorModal, type CodeEditorPayload } from './components/CodeEditor
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
-import { BrandBrowserBar, BrandLogo, SeriesLogo } from './components/BrandBrowserBar';
+import { BrandBrowserBar, BrandLogo, SeriesLogo, getSystemTypeLabel } from './components/BrandBrowserBar';
 import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowserView';
 import { useLanguage } from './contexts/LanguageContext';
 import {
@@ -216,6 +217,9 @@ export default function App() {
 
   // Filters for Error Code Directory
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeSystemType, setActiveSystemType] = useState<SystemType>('split');
+  const [adminInitialTab, setAdminInitialTab] = useState<'users' | 'brands' | 'codes' | 'logs' | 'settings' | undefined>(undefined);
+  const [adminPresetSystemType, setAdminPresetSystemType] = useState<SystemType | undefined>(undefined);
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
   const [modelFilter, setModelFilter] = useState<string>('all');
@@ -240,6 +244,7 @@ export default function App() {
     mode: 'create' | 'edit';
     targetCode: ErrorCode | null;
     presetBrandId?: string;
+    presetSystemType?: SystemType;
     presetSeries?: string;
     presetModel?: string;
     presetComponentId?: AcComponentId;
@@ -283,6 +288,7 @@ export default function App() {
           nameEn: override.nameEn || b.nameEn,
           origin: override.origin ?? b.origin,
           codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
+          systemType: override.systemType ?? b.systemType ?? 'split',
           series: override.series ?? b.series ?? [],
           logoUrl: override.logoUrl ?? b.logoUrl,
           seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
@@ -299,6 +305,7 @@ export default function App() {
           nameEn: override.nameEn || b.nameEn,
           origin: override.origin ?? b.origin,
           codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
+          systemType: override.systemType ?? b.systemType ?? 'split',
           series: override.series ?? [],
           logoUrl: override.logoUrl ?? b.logoUrl,
           seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
@@ -309,7 +316,10 @@ export default function App() {
           isDeleted: false,
         });
       } else {
-        mergedBuiltIn.push(b);
+        mergedBuiltIn.push({
+          ...b,
+          systemType: b.systemType ?? 'split',
+        });
       }
     }
 
@@ -630,6 +640,10 @@ export default function App() {
             origin: data.origin ?? '',
             commonTypes: ['سبليت', 'إنفرتر'],
             codeFormatHint: data.codeFormatHint ?? '',
+            systemType:
+              data.systemType === 'multi_split' || data.systemType === 'hvac'
+                ? data.systemType
+                : 'split',
             series: Array.isArray(data.series)
               ? data.series.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
               : [],
@@ -665,6 +679,12 @@ export default function App() {
             id: d.id,
             code: data.code ?? '',
             brandId: data.brandId ?? 'lg',
+            systemType:
+              data.systemType === 'multi_split' ||
+              data.systemType === 'hvac' ||
+              data.systemType === 'split'
+                ? data.systemType
+                : undefined,
             series: typeof data.series === 'string' && data.series.trim() ? data.series.trim() : undefined,
             model: typeof data.model === 'string' && data.model.trim() ? data.model.trim() : undefined,
             category: (data.category ?? 'sensors') as FaultCategory,
@@ -1149,6 +1169,7 @@ export default function App() {
     nameEn: string;
     origin: string;
     codeFormatHint: string;
+    systemType?: SystemType;
     series: string[];
     logoUrl?: string;
     seriesLogos?: Record<string, string>;
@@ -1182,12 +1203,22 @@ export default function App() {
     try {
       const existingSnap = await getDoc(docRef);
       const isOverride = builtInBrandIdSet.has(brandId);
+      const existingSystem = existingSnap.exists() ? existingSnap.data()?.systemType : undefined;
+      const resolvedSystemType: SystemType =
+        payload.systemType === 'multi_split' ||
+        payload.systemType === 'hvac' ||
+        payload.systemType === 'split'
+          ? payload.systemType
+          : existingSystem === 'multi_split' || existingSystem === 'hvac'
+          ? existingSystem
+          : 'split';
       if (existingSnap.exists()) {
         await updateDoc(docRef, {
           nameAr: payload.nameAr.slice(0, 60),
           nameEn: payload.nameEn.slice(0, 60),
           origin: payload.origin.slice(0, 60),
           codeFormatHint: payload.codeFormatHint.slice(0, 100),
+          systemType: resolvedSystemType,
           series: cleanSeries,
           logoUrl: cleanLogoUrl,
           seriesLogos: cleanSeriesLogos,
@@ -1203,6 +1234,7 @@ export default function App() {
           nameEn: payload.nameEn.slice(0, 60),
           origin: payload.origin.slice(0, 60),
           codeFormatHint: payload.codeFormatHint.slice(0, 100),
+          systemType: resolvedSystemType,
           series: cleanSeries,
           logoUrl: cleanLogoUrl,
           seriesLogos: cleanSeriesLogos,
@@ -1236,6 +1268,7 @@ export default function App() {
           nameEn: (brand.nameEn || brand.id).slice(0, 60),
           origin: (brand.origin ?? '').slice(0, 60),
           codeFormatHint: (brand.codeFormatHint ?? '').slice(0, 100),
+          systemType: brand.systemType ?? 'split',
           series: (brand.series ?? []).map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 30),
           logoUrl: rawLogo && isSafeMediaUrl(rawLogo) ? rawLogo : '',
           seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
@@ -1457,6 +1490,7 @@ export default function App() {
   const openCreateCodeModal = useCallback(
     (presets?: {
       brandId?: string;
+      systemType?: SystemType;
       series?: string;
       model?: string;
       componentId?: AcComponentId;
@@ -1468,6 +1502,7 @@ export default function App() {
         mode: 'create',
         targetCode: null,
         presetBrandId: presets?.brandId,
+        presetSystemType: presets?.systemType,
         presetSeries: presets?.series,
         presetModel: presets?.model,
         presetComponentId: presets?.componentId,
@@ -1500,6 +1535,7 @@ export default function App() {
     const baseFields: Record<string, unknown> = {
       code: payload.code.slice(0, 30),
       brandId: payload.brandId.slice(0, 40),
+      systemType: payload.systemType ?? 'split',
       category: payload.category,
       severity: payload.severity ?? 'warning',
       componentId: payload.componentId,
@@ -1575,6 +1611,7 @@ export default function App() {
         const baseFields: Record<string, unknown> = {
           code: code.code.slice(0, 30),
           brandId: code.brandId.slice(0, 40),
+          systemType: code.systemType ?? brandMap[code.brandId]?.systemType ?? 'split',
           category: code.category,
           severity: code.severity ?? 'warning',
           componentId: code.componentId,
@@ -1874,6 +1911,29 @@ export default function App() {
     return counts;
   }, [allErrorCodes]);
 
+  // Section counts & filtered brands for Split / Multi-Split / HVAC
+  const sectionCounts = useMemo<Record<SystemType, { brands: number; codes: number }>>(() => {
+    const result: Record<SystemType, { brands: number; codes: number }> = {
+      split: { brands: 0, codes: 0 },
+      multi_split: { brands: 0, codes: 0 },
+      hvac: { brands: 0, codes: 0 },
+    };
+    for (const b of allBrands) {
+      const sec: SystemType = b.systemType ?? 'split';
+      result[sec].brands += 1;
+    }
+    for (const c of allErrorCodes) {
+      const sec: SystemType = c.systemType ?? brandMap[c.brandId]?.systemType ?? 'split';
+      result[sec].codes += 1;
+    }
+    return result;
+  }, [allBrands, allErrorCodes, brandMap]);
+
+  const brandsForActiveSection = useMemo(
+    () => allBrands.filter((b) => (b.systemType ?? 'split') === activeSystemType),
+    [allBrands, activeSystemType]
+  );
+
   // Code counts per series & unassigned count inside the currently selected brand
   const { seriesCodeCounts, unassignedCountForActiveBrand } = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -1929,6 +1989,11 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase();
     const base = allErrorCodes.filter((item) => {
       if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
+      if (brandFilter === 'all' && !q && !onlyBookmarks && categoryFilter === 'all') {
+        const effectiveSection: SystemType =
+          item.systemType ?? brandMap[item.brandId]?.systemType ?? 'split';
+        if (effectiveSection !== activeSystemType) return false;
+      }
       if (seriesFilter === GENERAL_SERIES_KEY) {
         if ((item.series ?? '').trim().length > 0) return false;
       } else if (
@@ -2017,6 +2082,7 @@ export default function App() {
     onlyBookmarks,
     bookmarks,
     lang,
+    activeSystemType,
   ]);
 
   const activeDesktopCode = useMemo(() => {
@@ -2670,12 +2736,42 @@ export default function App() {
                   </div>
                 )
               ) : (
-                /* Direct-Entry Brands Grid */
+                /* Direct-Entry Three-Section & Brands Grid */
                 <BrandBrowserBar
-                  brands={allBrands}
+                  brands={brandsForActiveSection}
                   codeCountByBrand={codeCountByBrand}
                   seriesCountByBrand={seriesCountByBrand}
-                  totalCodes={allErrorCodes.length}
+                  activeSystemType={activeSystemType}
+                  sectionCounts={sectionCounts}
+                  onSelectSystemType={(sec) => setActiveSystemType(sec)}
+                  onBrowseSectionCodes={(sec) => {
+                    setActiveSystemType(sec);
+                    setBrandFilter('all');
+                    setSeriesFilter('all');
+                    setModelFilter('all');
+                    setCategoryFilter('all');
+                    setOnlyBookmarks(false);
+                    setSearchQuery('');
+                    setBrowseStep('codes');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  onOpenAddBrand={
+                    isAdmin
+                      ? (sec) => {
+                          setAdminPresetSystemType(sec);
+                          setAdminInitialTab('brands');
+                          setActiveView('admin');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      : undefined
+                  }
+                  onOpenAddCode={
+                    isAdmin
+                      ? (sec) => {
+                          openCreateCodeModal({ systemType: sec });
+                        }
+                      : undefined
+                  }
                   isAdmin={isAdmin}
                   onEnterBrand={handleEnterBrand}
                   onDeleteBrand={handleDeleteAnyBrand}
@@ -2799,14 +2895,20 @@ export default function App() {
                         <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-lg">
                           {onlyBookmarks
                             ? t('الأكواد المحفوظة', 'Codes favoris', 'Saved codes')
-                            : t('جميع الماركات', 'Toutes les marques', 'All brands')}
+                            : getSystemTypeLabel(activeSystemType, t)}
                         </h1>
                         <p className="truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                          {t(
-                            `${filteredCodes.length} من ${allErrorCodes.length} كود`,
-                            `${filteredCodes.length} / ${allErrorCodes.length} codes`,
-                            `${filteredCodes.length} / ${allErrorCodes.length} codes`
-                          )}
+                          {onlyBookmarks
+                            ? t(
+                                `${filteredCodes.length} كود`,
+                                `${filteredCodes.length} code${filteredCodes.length > 1 ? 's' : ''}`,
+                                `${filteredCodes.length} code${filteredCodes.length !== 1 ? 's' : ''}`
+                              )
+                            : t(
+                                `${filteredCodes.length} من ${sectionCounts[activeSystemType].codes} كود`,
+                                `${filteredCodes.length} / ${sectionCounts[activeSystemType].codes} codes`,
+                                `${filteredCodes.length} / ${sectionCounts[activeSystemType].codes} codes`
+                              )}
                         </p>
                       </div>
                     )}
@@ -2860,6 +2962,9 @@ export default function App() {
                           onClick={() =>
                             openCreateCodeModal({
                               brandId: brandFilter !== 'all' ? brandFilter : undefined,
+                              systemType: activeBrand
+                                ? activeBrand.systemType ?? activeSystemType
+                                : activeSystemType,
                               series:
                                 seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
                                   ? seriesFilter
@@ -3742,6 +3847,8 @@ export default function App() {
                 onRestoreCode={handleRestoreBuiltInCode}
                 onUpdateLog={handleUpdateServiceLog}
                 onDeleteLog={deleteServiceLog}
+                initialTab={adminInitialTab}
+                presetBrandSystemType={adminPresetSystemType}
               />
             </div>
           )}
@@ -3855,6 +3962,7 @@ export default function App() {
           mode={codeEditorState.mode}
           initialCode={codeEditorState.targetCode}
           presetBrandId={codeEditorState.presetBrandId}
+          presetSystemType={codeEditorState.presetSystemType}
           presetSeries={codeEditorState.presetSeries}
           presetModel={codeEditorState.presetModel}
           presetComponentId={codeEditorState.presetComponentId}

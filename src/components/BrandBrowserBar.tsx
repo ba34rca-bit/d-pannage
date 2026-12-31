@@ -1,24 +1,42 @@
 import { useEffect, useState } from 'react';
 import {
+  Building2,
   Check,
   ChevronLeft,
   ChevronRight,
   FolderOpen,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
+  Plus,
   Trash2,
+  Wind,
   X,
 } from 'lucide-react';
-import type { Brand } from '../types';
+import type { Brand, SystemType } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
 import { getSafeBrandLogoUrl, getSafeSeriesLogoUrl, isSafeMediaUrl } from '../utils/branding';
+
+export function getSystemTypeLabel(
+  systemType: SystemType,
+  t: (ar: string, fr: string, en: string) => string
+): string {
+  if (systemType === 'multi_split') return t('Multi-Split', 'Multi-Split', 'Multi-Split');
+  if (systemType === 'hvac') return t('HVAC', 'HVAC', 'HVAC');
+  return t('مكيفات السبليت', 'Climatiseurs Split', 'Split AC');
+}
 
 interface BrandBrowserBarProps {
   brands: Brand[];
   codeCountByBrand: Record<string, number>;
   seriesCountByBrand: Record<string, number>;
-  totalCodes: number;
+  activeSystemType: SystemType;
+  sectionCounts: Record<SystemType, { brands: number; codes: number }>;
+  onSelectSystemType: (systemType: SystemType) => void;
+  onBrowseSectionCodes: (systemType: SystemType) => void;
+  onOpenAddBrand?: (systemType: SystemType) => void;
+  onOpenAddCode?: (systemType: SystemType) => void;
   isAdmin?: boolean;
   onEnterBrand: (brandId: string) => void;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
@@ -145,7 +163,12 @@ export function BrandBrowserBar({
   brands,
   codeCountByBrand,
   seriesCountByBrand,
-  totalCodes,
+  activeSystemType,
+  sectionCounts,
+  onSelectSystemType,
+  onBrowseSectionCodes,
+  onOpenAddBrand,
+  onOpenAddCode,
   isAdmin = false,
   onEnterBrand,
   onDeleteBrand,
@@ -213,55 +236,181 @@ export function BrandBrowserBar({
     }
   };
 
+  const sections: Array<{
+    id: SystemType;
+    label: string;
+    subtitle: string;
+    icon: typeof Wind;
+    activeClass: string;
+    iconBgActive: string;
+    iconBgIdle: string;
+  }> = [
+    {
+      id: 'split',
+      label: t('مكيفات السبليت', 'Climatiseurs Split', 'Split AC'),
+      subtitle: t('أجهزة سبليت وإنفرتر', 'Monosplit & Inverter', 'Monosplit & Inverter'),
+      icon: Wind,
+      activeClass:
+        'border-[#0b63ce] bg-gradient-to-br from-[#0b63ce] to-[#1a73e8] text-white shadow-sm',
+      iconBgActive: 'bg-white/20 text-white',
+      iconBgIdle: 'bg-blue-50 text-[#0b63ce] dark:bg-blue-950/60 dark:text-blue-400',
+    },
+    {
+      id: 'multi_split',
+      label: 'Multi-Split',
+      subtitle: t('وحدة خارجية متعددة', 'Multi-unités intérieures', 'Multi-zone units'),
+      icon: Layers,
+      activeClass:
+        'border-teal-600 bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-sm',
+      iconBgActive: 'bg-white/20 text-white',
+      iconBgIdle: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400',
+    },
+    {
+      id: 'hvac',
+      label: 'HVAC',
+      subtitle: t('مركزي · VRV · VRF · تشيلر', 'VRV/VRF · Gainable · Chiller', 'VRV/VRF · Ducted · Chiller'),
+      icon: Building2,
+      activeClass:
+        'border-indigo-600 bg-gradient-to-br from-indigo-600 to-slate-800 text-white shadow-sm',
+      iconBgActive: 'bg-white/20 text-white',
+      iconBgIdle: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400',
+    },
+  ];
+
+  const activeSectionMeta = sections.find((s) => s.id === activeSystemType) ?? sections[0];
+  const activeSectionCodeCount = sectionCounts[activeSystemType]?.codes ?? 0;
+
   return (
     <section
-      aria-label={t('اختيار الماركة', 'Choisir une marque', 'Choose a brand')}
-      className="space-y-3"
+      aria-label={t('اختيار القسم والماركة', 'Choisir la section et la marque', 'Choose section and brand')}
+      className="space-y-4"
     >
-      <div className="flex items-center justify-between gap-2 px-0.5">
+      {/* Three Main System Sections: Split AC, Multi-Split, HVAC */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {sections.map((section) => {
+          const Icon = section.icon;
+          const isActive = activeSystemType === section.id;
+          const counts = sectionCounts[section.id] ?? { brands: 0, codes: 0 };
+          return (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => onSelectSystemType(section.id)}
+              aria-pressed={isActive}
+              className={`card-elevated flex min-h-[72px] items-center gap-3 rounded-2xl border px-3.5 py-3 text-start transition-all active:scale-[0.985] ${
+                isActive
+                  ? section.activeClass
+                  : 'border-slate-200/90 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0f1724] dark:text-slate-100 dark:hover:border-slate-700'
+              }`}
+            >
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                  isActive ? section.iconBgActive : section.iconBgIdle
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold leading-tight">
+                  {section.label}
+                </span>
+                <span
+                  className={`mt-0.5 block truncate text-[11px] tabular-nums ${
+                    isActive ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {t(
+                    `${counts.brands} ماركة · ${counts.codes} كود`,
+                    `${counts.brands} marque${counts.brands > 1 ? 's' : ''} · ${counts.codes} code${counts.codes > 1 ? 's' : ''}`,
+                    `${counts.brands} brand${counts.brands !== 1 ? 's' : ''} · ${counts.codes} code${counts.codes !== 1 ? 's' : ''}`
+                  )}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Section Header + Browse All Codes in Active Section */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0b63ce] dark:bg-blue-950/60 dark:text-blue-400">
             <LayoutGrid className="h-4 w-4" />
           </span>
           <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-            {t('اختر الماركة', 'Choisissez une marque', 'Choose a brand')}
+            {activeSectionMeta.label}
+            <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {t(`${brands.length} ماركة`, `${brands.length} marque${brands.length > 1 ? 's' : ''}`, `${brands.length} brand${brands.length !== 1 ? 's' : ''}`)}
+            </span>
           </h2>
         </div>
-        <span className="shrink-0 text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
-          {t(`${brands.length} ماركة`, `${brands.length} marques`, `${brands.length} brands`)}
-        </span>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {activeSectionCodeCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onBrowseSectionCodes(activeSystemType)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#0b63ce] transition-colors hover:border-[#0b63ce]/40 hover:bg-[#eff6ff] dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-blue-950/40"
+            >
+              <span>
+                {t(
+                  `عرض كل الأكواد (${activeSectionCodeCount})`,
+                  `Voir les ${activeSectionCodeCount} codes`,
+                  `Browse all (${activeSectionCodeCount})`
+                )}
+              </span>
+              <ForwardIcon className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => onEnterBrand('all')}
-        className="card-elevated flex min-h-[60px] w-full items-center gap-3 rounded-2xl border border-[#0b63ce]/25 bg-gradient-to-l from-[#0b63ce] to-[#1a73e8] px-4 py-3 text-start text-white shadow-sm transition-all hover:brightness-105 active:scale-[0.985]"
-      >
-        <span className="code-ltr flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 text-xs font-extrabold tracking-tight text-white">
-          ALL
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-bold leading-tight">
-            {t('جميع الماركات', 'Toutes les marques', 'All brands')}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-blue-100 tabular-nums">
+      {brands.length === 0 ? (
+        <div className="card-elevated rounded-2xl border border-dashed border-slate-300 bg-white/80 px-6 py-10 text-center dark:border-slate-700 dark:bg-[#0f1724]/60">
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
             {t(
-              `تصفح كافة الأكواد (${totalCodes} كود)`,
-              `Parcourir les ${totalCodes} codes erreur`,
-              `Browse all ${totalCodes} error codes`
+              `لا توجد ماركات مضافة بعد في قسم «${activeSectionMeta.label}»`,
+              `Aucune marque enregistrée dans « ${activeSectionMeta.label} » pour le moment`,
+              `No brands added in “${activeSectionMeta.label}” yet`
             )}
-          </span>
-        </span>
-        <ForwardIcon className="h-5 w-5 shrink-0 text-white/85" />
-      </button>
-
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-        {brands.map((brand) => {
-          const count = codeCountByBrand[brand.id] ?? 0;
-          const seriesCount = seriesCountByBrand[brand.id] ?? 0;
-          const name = getBrandDisplayName(brand, lang, brand.id);
-          const isConfirming = confirmBrandId === brand.id;
-          const isBusy = busyBrandId === brand.id;
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {activeSectionMeta.subtitle}
+          </p>
+          {isAdmin && (onOpenAddBrand || onOpenAddCode) && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {onOpenAddBrand && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAddBrand(activeSystemType)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0b63ce] px-4 text-xs font-bold text-white transition-colors hover:bg-[#094fa6]"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t('إضافة ماركة', 'Ajouter une marque', 'Add brand')}
+                </button>
+              )}
+              {onOpenAddCode && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAddCode(activeSystemType)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t('إضافة كود عطل', 'Ajouter un code', 'Add error code')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+          {brands.map((brand) => {
+            const count = codeCountByBrand[brand.id] ?? 0;
+            const seriesCount = seriesCountByBrand[brand.id] ?? 0;
+            const name = getBrandDisplayName(brand, lang, brand.id);
+            const isConfirming = confirmBrandId === brand.id;
+            const isBusy = busyBrandId === brand.id;
           const isEditingLogo = editingLogoBrandId === brand.id;
           const hasLogo = Boolean(getSafeBrandLogoUrl(brand));
 
@@ -424,7 +573,8 @@ export function BrandBrowserBar({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -27,6 +27,7 @@ import type {
   PublicSettings,
   ServiceLogEntry,
   SeverityLevel,
+  SystemType,
   UserProfile,
   UserRole,
   UserStatus,
@@ -51,7 +52,7 @@ import {
   sanitizeSeriesLogos,
   sanitizeSeriesModels,
 } from '../utils/branding';
-import { BrandLogo, SeriesLogo } from './BrandBrowserBar';
+import { BrandLogo, SeriesLogo, getSystemTypeLabel } from './BrandBrowserBar';
 
 export interface CustomCodePayload {
   code: string;
@@ -92,6 +93,7 @@ interface AdminPanelProps {
     nameEn: string;
     origin: string;
     codeFormatHint: string;
+    systemType?: SystemType;
     series: string[];
     logoUrl?: string;
     seriesLogos?: Record<string, string>;
@@ -114,6 +116,8 @@ interface AdminPanelProps {
     >
   ) => Promise<void>;
   onDeleteLog: (id: string) => Promise<void>;
+  initialTab?: AdminTab;
+  presetBrandSystemType?: SystemType;
 }
 
 type AdminTab = 'users' | 'brands' | 'codes' | 'logs' | 'settings';
@@ -146,9 +150,11 @@ export function AdminPanel({
   onRestoreCode,
   onUpdateLog,
   onDeleteLog,
+  initialTab,
+  presetBrandSystemType,
 }: AdminPanelProps) {
   const { lang, isAr, t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<AdminTab>('users');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab ?? 'users');
   const [userFilter, setUserFilter] = useState<'all' | UserStatus>('all');
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
@@ -195,6 +201,7 @@ export function AdminPanel({
   const [bNameEn, setBNameEn] = useState('');
   const [bOrigin, setBOrigin] = useState('');
   const [bHint, setBHint] = useState('');
+  const [bSystemType, setBSystemType] = useState<SystemType>(presetBrandSystemType ?? 'split');
   const [bSeriesInput, setBSeriesInput] = useState('');
   const [bSeriesList, setBSeriesList] = useState<string[]>([]);
   const [bModelInput, setBModelInput] = useState('');
@@ -351,12 +358,23 @@ export function AdminPanel({
     setBModelInput('');
   };
 
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (presetBrandSystemType && !editingBrandId) {
+      setBSystemType(presetBrandSystemType);
+    }
+  }, [presetBrandSystemType, editingBrandId]);
+
   const resetBrandForm = () => {
     setEditingBrandId(null);
     setBNameAr('');
     setBNameEn('');
     setBOrigin('');
     setBHint('');
+    setBSystemType(presetBrandSystemType ?? 'split');
     setBSeriesInput('');
     setBSeriesList([]);
     setBModelInput('');
@@ -373,6 +391,7 @@ export function AdminPanel({
     setBNameEn(b.nameEn);
     setBOrigin(b.origin);
     setBHint(b.codeFormatHint);
+    setBSystemType(b.systemType ?? 'split');
     setBSeriesList([...(b.series ?? [])]);
     setBSeriesInput('');
     setBModelsList(sanitizeModelList(b.models));
@@ -431,6 +450,7 @@ export function AdminPanel({
         nameEn: en.slice(0, 60),
         origin: bOrigin.trim().slice(0, 60),
         codeFormatHint: bHint.trim().slice(0, 100),
+        systemType: bSystemType,
         series: mergedSeries,
         logoUrl: trimmedLogo,
         seriesLogos: sanitizeSeriesLogos(bSeriesLogos),
@@ -481,6 +501,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: nextSeries,
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
@@ -508,6 +529,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: nextSeries,
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: nextLogos,
@@ -535,6 +557,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: brand.series ?? [],
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
@@ -559,6 +582,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: brand.series ?? [],
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
@@ -587,6 +611,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: brand.series ?? [],
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
@@ -618,6 +643,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: brand.series ?? [],
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
@@ -657,6 +683,7 @@ export function AdminPanel({
         nameEn: brand.nameEn,
         origin: brand.origin,
         codeFormatHint: brand.codeFormatHint,
+        systemType: brand.systemType ?? 'split',
         series: brand.series ?? [],
         logoUrl: brand.logoUrl ?? '',
         seriesLogos: nextLogos,
@@ -1399,7 +1426,22 @@ export function AdminPanel({
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {t('القسم / نوع النظام *', 'Section / Type *', 'Section / System *')}
+                </label>
+                <select
+                  value={bSystemType}
+                  onChange={(e) => setBSystemType(e.target.value as SystemType)}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="split">{getSystemTypeLabel('split', t)}</option>
+                  <option value="multi_split">{getSystemTypeLabel('multi_split', t)}</option>
+                  <option value="hvac">{getSystemTypeLabel('hvac', t)}</option>
+                </select>
+              </div>
+
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   {t(
@@ -1703,6 +1745,9 @@ export function AdminPanel({
                         <BrandLogo brand={b} size="sm" variant="default" />
                         <span className="font-bold text-slate-900 dark:text-slate-100">
                           {isAr ? `${b.nameAr} — ${b.nameEn}` : getBrandDisplayName(b, lang)}
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {getSystemTypeLabel(b.systemType ?? 'split', t)}
                         </span>
                         {b.isCustom && (
                           <span className="rounded bg-[#eff6ff] px-1.5 py-0.5 text-[10px] font-semibold text-[#0b63ce] dark:bg-blue-950/50 dark:text-blue-300">
