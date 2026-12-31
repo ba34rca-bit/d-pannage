@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useLanguage } from '../contexts/LanguageContext';
+import { DEFAULT_ANDROID_APK_URL } from '../utils/branding';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -139,10 +140,21 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
               )}
             </ol>
 
+            {!isIOS && (
+              <a
+                href={DEFAULT_ANDROID_APK_URL}
+                rel="noopener noreferrer"
+                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                {t('تحميل ملف APK مباشرة', 'Télécharger l’APK directement', 'Download APK directly')}
+              </a>
+            )}
+
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="mt-5 h-10 w-full rounded-lg bg-[#0b63ce] text-xs font-semibold text-white hover:bg-[#094fa6]"
+              className="mt-2.5 h-10 w-full rounded-lg bg-[#0b63ce] text-xs font-semibold text-white hover:bg-[#094fa6]"
             >
               {t('فهمت', 'Compris', 'Got it')}
             </button>

@@ -3,6 +3,8 @@ import type { AppLanguage } from '../contexts/LanguageContext';
 
 export const DEFAULT_APP_TAGLINE = 'ProAirSolutions';
 export const DEFAULT_WEBSITE_HOST = 'www.frigoriste34.net';
+export const DEFAULT_ANDROID_APK_URL =
+  'https://github.com/ba34rca-bit/d-pannage/releases/download/v1.0/AC.CODES.ERREURS.apk';
 
 export const PRESET_BANNER_IMAGES: Array<{ id: string; url: string; labelAr: string; labelFr: string; labelEn: string }> = [
   {

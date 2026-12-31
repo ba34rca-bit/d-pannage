@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ChevronDown,
   Clock,
+  Download,
   Globe,
   LogOut,
   Mail,
@@ -10,10 +11,12 @@ import {
 } from 'lucide-react';
 import type { PublicSettings, UserProfile } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { SafeImage } from './SafeImage';
 import { PWAInstallButton } from './PWAInstallButton';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import {
+  DEFAULT_ANDROID_APK_URL,
   formatWebsiteLabel,
   getAppDisplayName,
   getAppTagline,
@@ -78,6 +81,7 @@ export function AuthGate({
   onClearError,
 }: AuthGateProps) {
   const { lang, isAr, t } = useLanguage();
+  const { isInstalled } = usePWAInstall();
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [emailTab, setEmailTab] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -677,6 +681,24 @@ export function AuthGate({
               )}
             </div>
           </div>
+          {!isInstalled && (
+            <div className="mt-4 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+              <a
+                href={DEFAULT_ANDROID_APK_URL}
+                rel="noopener noreferrer"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 text-xs font-bold text-emerald-800 transition-colors hover:border-emerald-300 hover:bg-emerald-100/70 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span>
+                  {t(
+                    'تحميل تطبيق أندرويد (APK)',
+                    'Télécharger l’application Android (APK)',
+                    'Download Android App (APK)'
+                  )}
+                </span>
+              </a>
+            </div>
+          )}
         </div>
 
         {/* Quiet footer */}
