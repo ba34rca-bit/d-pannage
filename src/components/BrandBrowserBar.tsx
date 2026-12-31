@@ -285,6 +285,8 @@ export function BrandBrowserBar({
     subtitle: string;
     icon: typeof Wind;
     activeClass: string;
+    activeSubtitleClass: string;
+    activeCountClass: string;
     iconBgActive: string;
     iconBgIdle: string;
   }> = [
@@ -295,9 +297,10 @@ export function BrandBrowserBar({
         sectionDescriptions?.split?.trim() ||
         t('أجهزة سبليت وإنفرتر', 'Monosplit & Inverter', 'Monosplit & Inverter'),
       icon: Wind,
-      activeClass:
-        'border-[#0b63ce] bg-gradient-to-br from-[#0b63ce] to-[#1a73e8] text-white shadow-sm',
-      iconBgActive: 'bg-white/20 text-white',
+      activeClass: 'border-[#0b63ce] bg-[#0b63ce] text-white shadow-sm',
+      activeSubtitleClass: 'text-blue-100',
+      activeCountClass: 'text-blue-200',
+      iconBgActive: 'bg-[#094fa6] text-white',
       iconBgIdle: 'bg-blue-50 text-[#0b63ce] dark:bg-blue-950/60 dark:text-blue-400',
     },
     {
@@ -307,9 +310,10 @@ export function BrandBrowserBar({
         sectionDescriptions?.multi_split?.trim() ||
         t('وحدة خارجية متعددة', 'Multi-unités intérieures', 'Multi-zone units'),
       icon: Layers,
-      activeClass:
-        'border-teal-600 bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-sm',
-      iconBgActive: 'bg-white/20 text-white',
+      activeClass: 'border-teal-700 bg-teal-700 text-white shadow-sm',
+      activeSubtitleClass: 'text-teal-100',
+      activeCountClass: 'text-teal-200',
+      iconBgActive: 'bg-teal-800 text-white',
       iconBgIdle: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400',
     },
     {
@@ -319,9 +323,10 @@ export function BrandBrowserBar({
         sectionDescriptions?.hvac?.trim() ||
         t('مركزي · VRV · VRF · تشيلر', 'VRV/VRF · Gainable · Chiller', 'VRV/VRF · Ducted · Chiller'),
       icon: Building2,
-      activeClass:
-        'border-indigo-600 bg-gradient-to-br from-indigo-600 to-slate-800 text-white shadow-sm',
-      iconBgActive: 'bg-white/20 text-white',
+      activeClass: 'border-indigo-700 bg-indigo-700 text-white shadow-sm',
+      activeSubtitleClass: 'text-indigo-100',
+      activeCountClass: 'text-indigo-200',
+      iconBgActive: 'bg-indigo-800 text-white',
       iconBgIdle: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400',
     },
   ];
@@ -346,10 +351,10 @@ export function BrandBrowserBar({
               type="button"
               onClick={() => onSelectSystemType(section.id)}
               aria-pressed={isActive}
-              className={`card-elevated flex min-h-[82px] items-start gap-3 rounded-2xl border px-3.5 py-3 text-start transition-all active:scale-[0.985] ${
+              className={`card-elevated flex min-h-[82px] items-start gap-3 rounded-2xl border px-3.5 py-3 text-start transition-colors active:scale-[0.985] ${
                 isActive
                   ? section.activeClass
-                  : 'border-slate-200/90 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0f1724] dark:text-slate-100 dark:hover:border-slate-700'
+                  : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0f1724] dark:text-slate-100 dark:hover:border-slate-700'
               }`}
             >
               <span
@@ -360,19 +365,23 @@ export function BrandBrowserBar({
                 <Icon className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold leading-tight">
+                <span
+                  className={`block truncate text-sm font-bold leading-tight ${
+                    isActive ? 'text-white' : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
                   {section.label}
                 </span>
                 <span
                   className={`mt-0.5 line-clamp-2 block text-[11.5px] leading-snug ${
-                    isActive ? 'text-white/90' : 'text-slate-500 dark:text-slate-400'
+                    isActive ? section.activeSubtitleClass : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {section.subtitle}
                 </span>
                 <span
                   className={`mt-1 block truncate text-[11px] font-medium tabular-nums ${
-                    isActive ? 'text-white/80' : 'text-slate-400 dark:text-slate-500'
+                    isActive ? section.activeCountClass : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {t(
@@ -441,7 +450,7 @@ export function BrandBrowserBar({
                     setDescDraft((prev) => ({ ...prev, [item.id]: e.target.value }))
                   }
                   placeholder={item.placeholder}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
                 />
               </div>
             ))}
