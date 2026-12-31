@@ -155,6 +155,21 @@ export interface ChatMessage {
   hasPendingWrites?: boolean;
 }
 
+export type NtcSensorType = 'room' | 'evap' | 'cond' | 'discharge' | 'other';
+
+export interface NtcSpec {
+  id: string;
+  brandId: string;
+  model: string;
+  sensorType: NtcSensorType;
+  r25: number;
+  beta: number;
+  note?: string;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export type AppView = 'codes' | 'diagram' | 'wizard' | 'chat' | 'tools' | 'log' | 'admin';
 
 export interface CategoryMeta {

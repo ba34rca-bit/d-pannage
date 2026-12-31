@@ -133,12 +133,12 @@ export const REFRIGERANTS: RefrigerantSpec[] = [
 ];
 
 export const NTC_PRESETS = [
-  { r25: 5, beta: 3470, label: '5 kΩ @ 25°م (حساس ملف LG / بعض الموديلات)' },
-  { r25: 10, beta: 3435, label: '10 kΩ @ 25°م (الأكثر شيوعاً: Samsung / Carrier / Midea / Sharp)' },
-  { r25: 15, beta: 3950, label: '15 kΩ @ 25°م (Gree / Panasonic)' },
-  { r25: 20, beta: 3950, label: '20 kΩ @ 25°م (بعض حساسات Daikin / Panasonic)' },
-  { r25: 50, beta: 3950, label: '50 kΩ @ 25°م (حساسات الطرد / المكثف)' },
-  { r25: 200, beta: 4100, label: '200 kΩ @ 25°م (حساس الطرد LG Inverter)' },
+  { r25: 5, beta: 3470, label: '5 kΩ @ 25°م (β=3470)' },
+  { r25: 10, beta: 3435, label: '10 kΩ @ 25°م (β=3435)' },
+  { r25: 15, beta: 3950, label: '15 kΩ @ 25°م (β=3950)' },
+  { r25: 20, beta: 3950, label: '20 kΩ @ 25°م (β=3950)' },
+  { r25: 50, beta: 3950, label: '50 kΩ @ 25°م (β=3950)' },
+  { r25: 200, beta: 4100, label: '200 kΩ @ 25°م (β=4100)' },
 ];
 
 /**

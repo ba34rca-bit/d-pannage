@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   REFRIGERANTS,
   NTC_PRESETS,
@@ -6,33 +7,92 @@ import {
   calcNtcTempFromResistance,
   psiToBar,
 } from '../data/technicianRef';
+import type { Brand, NtcSensorType, NtcSpec } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
-import { NTC_PRESETS_EN, NTC_PRESETS_FR, REFRIGERANT_EN, REFRIGERANT_FR } from '../data/translations';
+import {
+  REFRIGERANT_EN,
+  REFRIGERANT_FR,
+  getBrandDisplayName,
+} from '../data/translations';
 import { SafeImage } from './SafeImage';
 import { formatTemp } from '../utils/branding';
 
 const DEFAULT_TOOLS_IMAGE = '/src/assets/images/hvac_diagnostic_tools_1798479193258.jpg';
 
 type ToolTab = 'ntc' | 'refrigerant' | 'btu';
+type NtcMode = 'brand' | 'manual';
+
+export type NtcSpecInput = Omit<NtcSpec, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>;
+
+const SENSOR_TYPE_OPTIONS: Array<{
+  id: NtcSensorType;
+  ar: string;
+  fr: string;
+  en: string;
+}> = [
+  { id: 'room', ar: 'هواء الغرفة (Ambiance)', fr: 'Ambiance', en: 'Room air' },
+  { id: 'evap', ar: 'ملف المبخر (Évap.)', fr: 'Évaporateur', en: 'Evap coil' },
+  { id: 'cond', ar: 'المكثف (Cond.)', fr: 'Condenseur', en: 'Condenser' },
+  { id: 'discharge', ar: 'الطرد (Refoulement)', fr: 'Refoulement', en: 'Discharge' },
+  { id: 'other', ar: 'أخرى', fr: 'Autre', en: 'Other' },
+];
+
+const BETA_QUICK_VALUES = [3435, 3470, 3950, 4100];
 
 interface TechToolsProps {
   defaultPressureUnit?: 'bar' | 'psi';
   defaultTempUnit?: 'C' | 'F';
   imageUrl?: string;
+  brands?: Brand[];
+  ntcSpecs?: NtcSpec[];
+  isAdmin?: boolean;
+  onAddNtcSpec?: (payload: NtcSpecInput) => Promise<void>;
+  onUpdateNtcSpec?: (id: string, payload: NtcSpecInput) => Promise<void>;
+  onDeleteNtcSpec?: (id: string) => Promise<void>;
 }
 
 export function TechTools({
   defaultPressureUnit = 'bar',
   defaultTempUnit = 'C',
   imageUrl,
+  brands = [],
+  ntcSpecs = [],
+  isAdmin = false,
+  onAddNtcSpec,
+  onUpdateNtcSpec,
+  onDeleteNtcSpec,
 }: TechToolsProps) {
   const { lang, dir, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<ToolTab>('refrigerant');
 
-  // NTC State
-  const [presetIdx, setPresetIdx] = useState(1);
+  // NTC State: brand/model saved specs vs neutral manual R25/Beta
+  const [ntcMode, setNtcMode] = useState<NtcMode>('brand');
+  const [selectedBrandId, setSelectedBrandId] = useState<string>('');
+  const [selectedSpecId, setSelectedSpecId] = useState<string>('');
+  const [manualR25, setManualR25] = useState<string>('10');
+  const [manualBeta, setManualBeta] = useState<string>('3435');
   const [tempC, setTempC] = useState(25);
   const [measuredKOhm, setMeasuredKOhm] = useState('10');
+
+  // Admin inline NTC spec editor
+  const [showNtcForm, setShowNtcForm] = useState(false);
+  const [editingSpecId, setEditingSpecId] = useState<string | null>(null);
+  const [formBrandId, setFormBrandId] = useState('');
+  const [formModel, setFormModel] = useState('');
+  const [formSensorType, setFormSensorType] = useState<NtcSensorType>('room');
+  const [formR25, setFormR25] = useState('10');
+  const [formBeta, setFormBeta] = useState('3435');
+  const [formNote, setFormNote] = useState('');
+  const [formSaving, setFormSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmDeleteSpecId, setConfirmDeleteSpecId] = useState<string | null>(null);
+  const [deletingSpecId, setDeletingSpecId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedBrandId && brands.length > 0) {
+      setSelectedBrandId(brands[0].id);
+    }
+  }, [brands, selectedBrandId]);
 
   // Refrigerant State (defaults to bar or admin-configured default unit)
   const [refId, setRefId] = useState<'r410a' | 'r32' | 'r22' | 'r134a'>('r410a');
@@ -54,17 +114,163 @@ export function TechTools({
   const [topFloor, setTopFloor] = useState(false);
   const [occupants, setOccupants] = useState(2);
 
-  const ntcPreset = NTC_PRESETS[presetIdx];
+  const brandNtcSpecs = useMemo(
+    () =>
+      ntcSpecs
+        .filter((s) => !selectedBrandId || s.brandId === selectedBrandId)
+        .sort((a, b) => a.model.localeCompare(b.model)),
+    [ntcSpecs, selectedBrandId]
+  );
+
+  useEffect(() => {
+    if (brandNtcSpecs.length > 0 && !brandNtcSpecs.some((s) => s.id === selectedSpecId)) {
+      setSelectedSpecId(brandNtcSpecs[0].id);
+    } else if (brandNtcSpecs.length === 0 && selectedSpecId) {
+      setSelectedSpecId('');
+    }
+  }, [brandNtcSpecs, selectedSpecId]);
+
+  const activeSavedSpec = useMemo(
+    () => brandNtcSpecs.find((s) => s.id === selectedSpecId) ?? null,
+    [brandNtcSpecs, selectedSpecId]
+  );
+
+  const activeR25 = useMemo(() => {
+    if (ntcMode === 'brand' && activeSavedSpec) return activeSavedSpec.r25;
+    const parsed = parseFloat(manualR25);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.min(1000, Math.max(0.1, parsed)) : 10;
+  }, [ntcMode, activeSavedSpec, manualR25]);
+
+  const activeBeta = useMemo(() => {
+    if (ntcMode === 'brand' && activeSavedSpec) return activeSavedSpec.beta;
+    const parsed = parseFloat(manualBeta);
+    return Number.isFinite(parsed) && parsed >= 1000 ? Math.min(6000, parsed) : 3435;
+  }, [ntcMode, activeSavedSpec, manualBeta]);
+
+  const getSensorTypeLabel = (sensorType: NtcSensorType) => {
+    const meta = SENSOR_TYPE_OPTIONS.find((o) => o.id === sensorType) ?? SENSOR_TYPE_OPTIONS[4];
+    return lang === 'ar' ? meta.ar : lang === 'fr' ? meta.fr : meta.en;
+  };
+
+  const openAddNtcForm = () => {
+    setEditingSpecId(null);
+    setFormBrandId(selectedBrandId || brands[0]?.id || '');
+    setFormModel('');
+    setFormSensorType('room');
+    setFormR25(manualR25 || '10');
+    setFormBeta(manualBeta || '3435');
+    setFormNote('');
+    setFormError(null);
+    setShowNtcForm(true);
+  };
+
+  const openEditNtcForm = (spec: NtcSpec) => {
+    setEditingSpecId(spec.id);
+    setFormBrandId(spec.brandId);
+    setFormModel(spec.model);
+    setFormSensorType(spec.sensorType);
+    setFormR25(String(spec.r25));
+    setFormBeta(String(spec.beta));
+    setFormNote(spec.note ?? '');
+    setFormError(null);
+    setShowNtcForm(true);
+  };
+
+  const handleSaveNtcSpec = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const modelClean = formModel.trim().slice(0, 80);
+    const r25Num = parseFloat(formR25);
+    const betaNum = parseFloat(formBeta);
+
+    if (!formBrandId) {
+      setFormError(t('اختر الماركة أولاً.', 'Choisissez une marque.', 'Select a brand first.'));
+      return;
+    }
+    if (!modelClean) {
+      setFormError(
+        t('أدخل اسم الطراز / الموديل.', 'Saisissez le modèle.', 'Enter the model name.')
+      );
+      return;
+    }
+    if (!Number.isFinite(r25Num) || r25Num < 0.1 || r25Num > 1000) {
+      setFormError(
+        t('قيمة R25 يجب أن تكون بين 0.1 و 1000 kΩ.', 'R25 doit être entre 0,1 et 1000 kΩ.', 'R25 must be between 0.1 and 1000 kΩ.')
+      );
+      return;
+    }
+    if (!Number.isFinite(betaNum) || betaNum < 1000 || betaNum > 6000) {
+      setFormError(
+        t('قيمة β يجب أن تكون بين 1000 و 6000.', 'β doit être entre 1000 et 6000.', 'β must be between 1000 and 6000.')
+      );
+      return;
+    }
+
+    const payload: NtcSpecInput = {
+      brandId: formBrandId,
+      model: modelClean,
+      sensorType: formSensorType,
+      r25: Number(r25Num.toFixed(2)),
+      beta: Math.round(betaNum),
+      note: formNote.trim().slice(0, 200) || undefined,
+    };
+
+    setFormSaving(true);
+    try {
+      if (editingSpecId && onUpdateNtcSpec) {
+        await onUpdateNtcSpec(editingSpecId, payload);
+      } else if (onAddNtcSpec) {
+        await onAddNtcSpec(payload);
+      }
+      setSelectedBrandId(formBrandId);
+      setNtcMode('brand');
+      setShowNtcForm(false);
+      setEditingSpecId(null);
+    } catch {
+      setFormError(
+        t(
+          'تعذر حفظ مواصفات الحساس. تحقق من الصلاحيات وحاول مجدداً.',
+          'Impossible d’enregistrer la sonde. Réessayez.',
+          'Failed to save sensor spec. Please try again.'
+        )
+      );
+    } finally {
+      setFormSaving(false);
+    }
+  };
+
+  const handleDeleteNtcSpec = async (specId: string) => {
+    if (!onDeleteNtcSpec) return;
+    if (confirmDeleteSpecId !== specId) {
+      setConfirmDeleteSpecId(specId);
+      return;
+    }
+    setDeletingSpecId(specId);
+    try {
+      await onDeleteNtcSpec(specId);
+      setConfirmDeleteSpecId(null);
+    } finally {
+      setDeletingSpecId(null);
+    }
+  };
+
+  const brandMap = useMemo(
+    () => Object.fromEntries(brands.map((b) => [b.id, b])),
+    [brands]
+  );
+
+  const selectedBrand = brandMap[selectedBrandId];
+
   const expectedKOhm = useMemo(
-    () => calcNtcResistanceKOhm(ntcPreset.r25, ntcPreset.beta, tempC),
-    [ntcPreset, tempC]
+    () => calcNtcResistanceKOhm(activeR25, activeBeta, tempC),
+    [activeR25, activeBeta, tempC]
   );
 
   const estimatedTempFromMeasured = useMemo(() => {
     const val = parseFloat(measuredKOhm);
     if (Number.isNaN(val) || val <= 0) return null;
-    return calcNtcTempFromResistance(ntcPreset.r25, ntcPreset.beta, val);
-  }, [ntcPreset, measuredKOhm]);
+    return calcNtcTempFromResistance(activeR25, activeBeta, val);
+  }, [activeR25, activeBeta, measuredKOhm]);
 
   const ntcDiffPct = useMemo(() => {
     const val = parseFloat(measuredKOhm);
@@ -172,47 +378,427 @@ export function TechTools({
       {activeTab === 'ntc' && (
         <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-12">
           <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f1724] sm:p-6 lg:col-span-7">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                {t(
-                  'فحص انحراف حساس الحرارة (NTC)',
-                  'Vérification de dérive d’une sonde NTC',
-                  'NTC Thermistor Drift Check'
-                )}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {t(
-                  'حدد قيمة الحساس القياسية عند 25°م وأدخل درجة الحرارة أو قراءة الملتيميتر.',
-                  'Sélectionnez la valeur nominale à 25 °C puis saisissez la température ou votre mesure au multimètre.',
-                  'Select the nominal 25 °C rating and enter ambient temperature or your multimeter reading.'
-                )}
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  {t(
+                    'فحص حساس الحرارة (NTC)',
+                    'Contrôle sonde NTC',
+                    'NTC Thermistor Check'
+                  )}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t(
+                    'تختلف قيم NTC حسب كل ماركة وطراز — اختر الطراز المسجّل أو أدخل القيمة يدوياً.',
+                    'Les valeurs NTC varient selon la marque et le modèle — choisissez un modèle enregistré ou saisissez la valeur manuellement.',
+                    'NTC values vary by brand and model — pick a saved model or enter the rating manually.'
+                  )}
+                </p>
+              </div>
+              {isAdmin && onAddNtcSpec && (
+                <button
+                  type="button"
+                  onClick={openAddNtcForm}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#0b63ce] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t('إضافة حساس', 'Ajouter sonde', 'Add sensor')}
+                </button>
+              )}
             </div>
 
-            <div>
-              <label
-                htmlFor="ntc-preset"
-                className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+            {/* Mode Switch: By Brand/Model vs Manual */}
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
+              <button
+                type="button"
+                onClick={() => setNtcMode('brand')}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  ntcMode === 'brand'
+                    ? 'bg-white text-[#0b63ce] shadow-sm dark:bg-[#0f1724] dark:text-blue-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                }`}
               >
-                {t('نوع الحساس القياسي', 'Type de sonde', 'Sensor rating')}
-              </label>
-              <select
-                id="ntc-preset"
-                value={presetIdx}
-                onChange={(e) => setPresetIdx(Number(e.target.value))}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                {t('حسب الماركة / الطراز', 'Par marque / modèle', 'By brand / model')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setNtcMode('manual')}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  ntcMode === 'manual'
+                    ? 'bg-white text-[#0b63ce] shadow-sm dark:bg-[#0f1724] dark:text-blue-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                }`}
               >
-                {NTC_PRESETS.map((p, idx) => (
-                  <option key={p.r25} value={idx}>
-                    {lang === 'fr'
-                      ? NTC_PRESETS_FR[p.r25] ?? p.label
-                      : lang === 'en'
-                      ? NTC_PRESETS_EN[p.r25] ?? p.label
-                      : p.label}
-                  </option>
-                ))}
-              </select>
+                {t('إدخال يدوي حر', 'Saisie manuelle', 'Manual entry')}
+              </button>
             </div>
+
+            {/* Admin Inline Form for Brand/Model NTC Spec */}
+            {isAdmin && showNtcForm && (
+              <form
+                onSubmit={handleSaveNtcSpec}
+                className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 dark:border-blue-900/60 dark:bg-blue-950/25"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#0b63ce] dark:text-blue-300">
+                    {editingSpecId
+                      ? t('تعديل مواصفات الحساس', 'Modifier la sonde NTC', 'Edit NTC sensor')
+                      : t('إضافة حساس لطراز محدد', 'Nouvelle sonde NTC par modèle', 'Add NTC spec for model')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowNtcForm(false)}
+                    className="flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-white dark:hover:bg-slate-800"
+                    aria-label={t('إغلاق', 'Fermer', 'Close')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      {t('الماركة', 'Marque', 'Brand')}
+                    </label>
+                    <select
+                      value={formBrandId}
+                      onChange={(e) => setFormBrandId(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {brands.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {getBrandDisplayName(b, lang, b.id)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      {t('الطراز / السلسلة', 'Modèle / Série', 'Model / Series')}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={formModel}
+                      onChange={(e) => setFormModel(e.target.value)}
+                      placeholder={t('مثال: CS12-AF أو العام', 'Ex. CS12-AF', 'e.g. CS12-AF')}
+                      className="code-ltr h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      {t('موقع الحساس', 'Type / emplacement', 'Sensor location')}
+                    </label>
+                    <select
+                      value={formSensorType}
+                      onChange={(e) => setFormSensorType(e.target.value as NtcSensorType)}
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {SENSOR_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {lang === 'ar' ? opt.ar : lang === 'fr' ? opt.fr : opt.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        R25 (kΩ)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.1"
+                        max="1000"
+                        value={formR25}
+                        onChange={(e) => setFormR25(e.target.value)}
+                        className="code-ltr h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        β (Beta)
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="1000"
+                        max="6000"
+                        value={formBeta}
+                        onChange={(e) => setFormBeta(e.target.value)}
+                        className="code-ltr h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">β:</span>
+                  {BETA_QUICK_VALUES.map((bv) => (
+                    <button
+                      key={bv}
+                      type="button"
+                      onClick={() => setFormBeta(String(bv))}
+                      className={`code-ltr rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                        Number(formBeta) === bv
+                          ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                          : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                      }`}
+                    >
+                      {bv}
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={formNote}
+                  onChange={(e) => setFormNote(e.target.value)}
+                  placeholder={t(
+                    'ملاحظة اختيارية (مثال: فيشة بيضاء 2 سن)',
+                    'Note optionnelle (ex. connecteur blanc 2 broches)',
+                    'Optional note (e.g. 2-pin white connector)'
+                  )}
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900"
+                />
+
+                {formError && (
+                  <p className="text-xs font-medium text-red-600 dark:text-red-400">{formError}</p>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNtcForm(false)}
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    {t('إلغاء', 'Annuler', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={formSaving}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0b63ce] px-3 text-xs font-bold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {t('حفظ', 'Enregistrer', 'Save')}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {ntcMode === 'brand' ? (
+              <div className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="ntc-brand"
+                    className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    {t('الماركة', 'Marque', 'Brand')}
+                  </label>
+                  <select
+                    id="ntc-brand"
+                    value={selectedBrandId}
+                    onChange={(e) => setSelectedBrandId(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    {brands.map((b) => {
+                      const count = ntcSpecs.filter((s) => s.brandId === b.id).length;
+                      return (
+                        <option key={b.id} value={b.id}>
+                          {getBrandDisplayName(b, lang, b.id)}
+                          {count > 0 ? ` (${count})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {brandNtcSpecs.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-5 text-center dark:border-slate-700 dark:bg-slate-900/40">
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {t(
+                        `لا توجد قيم NTC مدخلة بعد لماركة ${selectedBrand ? getBrandDisplayName(selectedBrand, lang) : ''}.`,
+                        `Aucune sonde NTC enregistrée pour ${selectedBrand ? getBrandDisplayName(selectedBrand, lang) : 'cette marque'}.`,
+                        `No NTC specs saved yet for ${selectedBrand ? getBrandDisplayName(selectedBrand, lang) : 'this brand'}.`
+                      )}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {t(
+                        'يتم إدخال قيمة كل طراز يدوياً حسب الماركة.',
+                        'Chaque valeur est saisie manuellement selon le modèle de la marque.',
+                        'Values are entered manually per brand model.'
+                      )}
+                    </p>
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      {isAdmin && onAddNtcSpec && (
+                        <button
+                          type="button"
+                          onClick={openAddNtcForm}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white hover:bg-[#094fa6]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          {t('إضافة طراز الآن', 'Ajouter un modèle', 'Add model now')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNtcMode('manual')}
+                        className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {t('حساب يدوي مباشر', 'Calcul manuel', 'Use manual entry')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {brandNtcSpecs.map((spec) => {
+                      const active = spec.id === selectedSpecId;
+                      const confirming = confirmDeleteSpecId === spec.id;
+                      return (
+                        <div
+                          key={spec.id}
+                          onClick={() => setSelectedSpecId(spec.id)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedSpecId(spec.id);
+                            }
+                          }}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
+                            active
+                              ? 'border-[#0b63ce] bg-[#eff6ff] dark:border-blue-500 dark:bg-blue-950/40'
+                              : 'border-slate-200 bg-slate-50/60 hover:bg-white dark:border-slate-700 dark:bg-slate-900/50 dark:hover:bg-slate-900'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="code-ltr text-xs font-bold text-slate-900 dark:text-slate-100">
+                                {spec.model}
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                · {getSensorTypeLabel(spec.sensorType)}
+                              </span>
+                            </div>
+                            <div className="code-ltr mt-0.5 text-xs font-semibold text-[#0b63ce] dark:text-blue-400">
+                              {spec.r25} kΩ @ 25 °C · β={spec.beta}
+                            </div>
+                            {spec.note && (
+                              <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                {spec.note}
+                              </p>
+                            )}
+                          </div>
+
+                          {isAdmin && (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditNtcForm(spec);
+                                }}
+                                aria-label={t('تعديل', 'Modifier', 'Edit')}
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-[#0b63ce] dark:hover:bg-slate-800"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingSpecId === spec.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDeleteNtcSpec(spec.id);
+                                }}
+                                aria-label={t('حذف', 'Supprimer', 'Delete')}
+                                className={`flex h-7 items-center justify-center rounded-lg px-1.5 text-[10px] font-semibold disabled:opacity-50 ${
+                                  confirming
+                                    ? 'bg-red-600 text-white'
+                                    : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40'
+                                }`}
+                              >
+                                {confirming ? t('تأكيد', 'OK', 'OK') : <Trash2 className="h-3.5 w-3.5" />}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {NTC_PRESETS.map((p) => {
+                    const isSelected =
+                      Number(manualR25) === p.r25 && Number(manualBeta) === p.beta;
+                    return (
+                      <button
+                        key={p.r25}
+                        type="button"
+                        onClick={() => {
+                          setManualR25(String(p.r25));
+                          setManualBeta(String(p.beta));
+                        }}
+                        className={`code-ltr rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          isSelected
+                            ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                        }`}
+                      >
+                        {p.r25} kΩ
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="ntc-manual-r25"
+                      className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      {t('قيمة R25 عند 25°م (kΩ)', 'R25 à 25 °C (kΩ)', 'R25 at 25 °C (kΩ)')}
+                    </label>
+                    <input
+                      id="ntc-manual-r25"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      max="1000"
+                      value={manualR25}
+                      onChange={(e) => setManualR25(e.target.value)}
+                      className="code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="ntc-manual-beta"
+                      className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      {t('ثابت β (Beta)', 'Coefficient β', 'Beta (β)')}
+                    </label>
+                    <input
+                      id="ntc-manual-beta"
+                      type="number"
+                      step="1"
+                      min="1000"
+                      max="6000"
+                      value={manualBeta}
+                      onChange={(e) => setManualBeta(e.target.value)}
+                      className="code-ltr h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:bg-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
@@ -315,9 +901,9 @@ export function TechTools({
             <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {t(
-                  `جدول المقاومة السريع (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`,
-                  `Table rapide (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`,
-                  `Quick chart (${ntcPreset.r25} kΩ · β=${ntcPreset.beta})`
+                  `جدول المقاومة السريع (${activeR25} kΩ · β=${activeBeta})`,
+                  `Table rapide (${activeR25} kΩ · β=${activeBeta})`,
+                  `Quick chart (${activeR25} kΩ · β=${activeBeta})`
                 )}
               </h3>
             </div>
@@ -334,7 +920,7 @@ export function TechTools({
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {ntcTableTemps.map((tempVal) => {
-                  const r = calcNtcResistanceKOhm(ntcPreset.r25, ntcPreset.beta, tempVal);
+                  const r = calcNtcResistanceKOhm(activeR25, activeBeta, tempVal);
                   const isCurrent = tempVal === tempC;
                   return (
                     <tr

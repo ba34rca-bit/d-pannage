@@ -246,6 +246,26 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidNtcSpec(data) {
+      return data.keys().hasAll([
+          'brandId', 'model', 'sensorType', 'r25', 'beta',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'brandId', 'model', 'sensorType', 'r25', 'beta', 'note',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.brandId is string && data.brandId.size() >= 1 && data.brandId.size() <= 40
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && data.sensorType in ['room', 'evap', 'cond', 'discharge', 'other']
+        && (data.r25 is int || data.r25 is float) && data.r25 >= 0.1 && data.r25 <= 1000
+        && (data.beta is int || data.beta is float) && data.beta >= 1000 && data.beta <= 6000
+        && isOptString(data, 'note', 200)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---------- Collection Rules ----------
 
     match /users/{userId} {
@@ -433,6 +453,30 @@ service cloud.firestore {
 
       allow delete: if isValidId(attachmentId)
         && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid));
+    }
+
+    match /ntcSpecs/{specId} {
+      allow get: if isValidId(specId) && (isAdmin() || isActiveTechnician());
+      allow list: if isAdmin() || isActiveTechnician();
+
+      allow create: if isAdmin()
+        && isValidId(specId)
+        && isValidNtcSpec(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(specId)
+        && isValidNtcSpec(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandId', 'model', 'sensorType', 'r25', 'beta', 'note', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(specId);
     }
 
   }

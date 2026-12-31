@@ -57,6 +57,8 @@ import type {
   ChatTopic,
   ErrorCode,
   FaultCategory,
+  NtcSensorType,
+  NtcSpec,
   PublicSettings,
   ServiceLogEntry,
   SeverityLevel,
@@ -81,7 +83,7 @@ import { Sidebar } from './components/Sidebar';
 import { ErrorCodeDetail } from './components/ErrorCodeDetail';
 import { InteractiveAcDiagram } from './components/InteractiveAcDiagram';
 import { SymptomWizard } from './components/SymptomWizard';
-import { TechTools } from './components/TechTools';
+import { TechTools, type NtcSpecInput } from './components/TechTools';
 import { TechChat } from './components/TechChat';
 import { ServiceLog } from './components/ServiceLog';
 import { QuickSearchModal } from './components/QuickSearchModal';
@@ -198,6 +200,7 @@ export default function App() {
   const [customCodes, setCustomCodes] = useState<ErrorCode[]>([]);
   const [serviceLogs, setServiceLogs] = useState<ServiceLogEntry[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [ntcSpecs, setNtcSpecs] = useState<NtcSpec[]>([]);
   const profileInFlightRef = useRef<Record<string, Promise<UserProfile> | undefined>>({});
 
   // UI Navigation State
@@ -810,6 +813,41 @@ export default function App() {
           })
           .reverse();
         setChatMessages(list);
+      },
+      (error) => {
+        logFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsub;
+  }, [authReady, currentUid, isAuthorized]);
+
+  // Subscribe to manually entered NTC sensor specs per brand/model (cached offline)
+  useEffect(() => {
+    if (!authReady || !currentUid || !isAuthorized) return;
+    const path = 'ntcSpecs';
+    const q = query(collection(db, path), limit(300));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: NtcSpec[] = snap.docs.map((d) => {
+          const data = d.data();
+          const stRaw = data.sensorType;
+          const sensorType: NtcSensorType =
+            stRaw === 'room' || stRaw === 'evap' || stRaw === 'cond' || stRaw === 'discharge'
+              ? stRaw
+              : 'other';
+          return {
+            id: d.id,
+            brandId: typeof data.brandId === 'string' ? data.brandId : '',
+            model: typeof data.model === 'string' ? data.model : '',
+            sensorType,
+            r25: typeof data.r25 === 'number' ? data.r25 : 10,
+            beta: typeof data.beta === 'number' ? data.beta : 3435,
+            note: typeof data.note === 'string' && data.note ? data.note : undefined,
+            createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
+          };
+        });
+        setNtcSpecs(list);
       },
       (error) => {
         logFirestoreError(error, OperationType.LIST, path);
@@ -1736,6 +1774,59 @@ export default function App() {
     try {
       await deleteDoc(docRef);
       void cleanupChatAttachment(message);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  };
+
+  const handleAddNtcSpec = async (payload: NtcSpecInput) => {
+    if (!profile || !isAdmin) return;
+    const cleanData: Record<string, unknown> = {
+      brandId: payload.brandId.trim().slice(0, 40),
+      model: payload.model.trim().slice(0, 80),
+      sensorType: payload.sensorType,
+      r25: Number(payload.r25),
+      beta: Math.round(Number(payload.beta)),
+      createdBy: profile.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.note?.trim()) {
+      cleanData.note = payload.note.trim().slice(0, 200);
+    }
+    try {
+      await addDoc(collection(db, 'ntcSpecs'), cleanData);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, 'ntcSpecs');
+    }
+  };
+
+  const handleUpdateNtcSpec = async (id: string, payload: NtcSpecInput) => {
+    if (!profile || !isAdmin) return;
+    const path = `ntcSpecs/${id}`;
+    const existing = ntcSpecs.find((s) => s.id === id);
+    if (!existing) return;
+    const updateData: Record<string, unknown> = {
+      brandId: payload.brandId.trim().slice(0, 40),
+      model: payload.model.trim().slice(0, 80),
+      sensorType: payload.sensorType,
+      r25: Number(payload.r25),
+      beta: Math.round(Number(payload.beta)),
+      note: payload.note?.trim().slice(0, 200) ?? '',
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await updateDoc(doc(db, 'ntcSpecs', id), updateData);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  };
+
+  const handleDeleteNtcSpec = async (id: string) => {
+    if (!profile || !isAdmin) return;
+    const path = `ntcSpecs/${id}`;
+    try {
+      await deleteDoc(doc(db, 'ntcSpecs', id));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
@@ -3582,6 +3673,12 @@ export default function App() {
                 defaultPressureUnit={settings.pressureUnit ?? 'bar'}
                 defaultTempUnit={settings.tempUnit ?? 'C'}
                 imageUrl={customBannerUrl || undefined}
+                brands={allBrands}
+                ntcSpecs={ntcSpecs}
+                isAdmin={isAdmin}
+                onAddNtcSpec={handleAddNtcSpec}
+                onUpdateNtcSpec={handleUpdateNtcSpec}
+                onDeleteNtcSpec={handleDeleteNtcSpec}
               />
             </div>
           )}

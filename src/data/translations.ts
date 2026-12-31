@@ -228,21 +228,21 @@ export const REFRIGERANT_EN: Record<
 };
 
 export const NTC_PRESETS_FR: Record<number, string> = {
-  5: '5 kΩ @ 25 °C (Sonde batterie LG / certains modèles)',
-  10: '10 kΩ @ 25 °C (Standard : Samsung / Carrier / Midea / Sharp)',
-  15: '15 kΩ @ 25 °C (Gree / Panasonic)',
-  20: '20 kΩ @ 25 °C (Certaines sondes Daikin / Panasonic)',
-  50: '50 kΩ @ 25 °C (Sondes refoulement / condenseur)',
-  200: '200 kΩ @ 25 °C (Sonde refoulement LG Inverter)',
+  5: '5 kΩ @ 25 °C (β=3470)',
+  10: '10 kΩ @ 25 °C (β=3435)',
+  15: '15 kΩ @ 25 °C (β=3950)',
+  20: '20 kΩ @ 25 °C (β=3950)',
+  50: '50 kΩ @ 25 °C (β=3950)',
+  200: '200 kΩ @ 25 °C (β=4100)',
 };
 
 export const NTC_PRESETS_EN: Record<number, string> = {
-  5: '5 kΩ @ 25 °C (LG coil sensor / selected models)',
-  10: '10 kΩ @ 25 °C (Standard: Samsung / Carrier / Midea / Sharp)',
-  15: '15 kΩ @ 25 °C (Gree / Panasonic)',
-  20: '20 kΩ @ 25 °C (Selected Daikin / Panasonic sensors)',
-  50: '50 kΩ @ 25 °C (Discharge / condenser sensors)',
-  200: '200 kΩ @ 25 °C (LG Inverter discharge sensor)',
+  5: '5 kΩ @ 25 °C (β=3470)',
+  10: '10 kΩ @ 25 °C (β=3435)',
+  15: '15 kΩ @ 25 °C (β=3950)',
+  20: '20 kΩ @ 25 °C (β=3950)',
+  50: '50 kΩ @ 25 °C (β=3950)',
+  200: '200 kΩ @ 25 °C (β=4100)',
 };
 
 export function getBrandDisplayName(brand: Brand | undefined, lang: AppLanguage, fallback = ''): string {
