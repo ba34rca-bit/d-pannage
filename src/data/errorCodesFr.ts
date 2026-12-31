@@ -13,6 +13,12 @@ import {
   NARDI_INVERTER_FR,
 } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_EN, MIDEA_ARMOIRE_FR } from './mideaArmoireCodes';
+import {
+  CONDOR_ALPHA_CLASSIC_EN,
+  CONDOR_ALPHA_CLASSIC_FR,
+  MIDEA_INV_CLASSIC_EN,
+  MIDEA_INV_CLASSIC_FR,
+} from './mideaCondorReferenceData';
 
 interface ErrorCodeOverride {
   title: string;
@@ -411,6 +417,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
   if (lang === 'en') {
     const ov =
       ERROR_CODES_EN[code.id] ??
+      CONDOR_ALPHA_CLASSIC_EN[code.id] ??
+      MIDEA_INV_CLASSIC_EN[code.id] ??
       CONDOR_ALPHA_EN[code.id] ??
       MIDEA_INVERTER_EN[code.id] ??
       GREE_INVERTER_EN[code.id] ??
@@ -431,6 +439,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
   }
   const ov =
     ERROR_CODES_FR[code.id] ??
+    CONDOR_ALPHA_CLASSIC_FR[code.id] ??
+    MIDEA_INV_CLASSIC_FR[code.id] ??
     CONDOR_ALPHA_FR[code.id] ??
     MIDEA_INVERTER_FR[code.id] ??
     GREE_INVERTER_FR[code.id] ??

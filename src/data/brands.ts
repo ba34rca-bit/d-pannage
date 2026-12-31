@@ -7,7 +7,7 @@ export const BRANDS: Brand[] = [
     nameEn: 'Condor',
     origin: 'الجزائر',
     commonTypes: ['إنفرتر', 'سبليت'],
-    codeFormatHint: 'EH / EC / EL / PC / dF / SC',
+    codeFormatHint: 'E0–P6 / F0–F5 / EH / EC / EL / PC',
     series: ['Alpha'],
   },
   {
@@ -48,7 +48,7 @@ export const BRANDS: Brand[] = [
     nameEn: 'Midea',
     origin: 'الصين',
     commonTypes: ['سبليت', 'إنفرتر', 'كاسيت', 'كونسيلد', 'Armoire'],
-    codeFormatHint: 'E0 – E14 / EC / P0 – P12 / HS',
+    codeFormatHint: 'E0–E14 / F0–F5 / P0–P12 / EH / EC / EL / PC',
     series: ['Armoire Midea', 'Midea Inverter'],
     models: ['24K', '36K', '48K', '60K'],
     seriesModels: {

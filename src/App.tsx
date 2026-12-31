@@ -97,6 +97,7 @@ import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { BrandBrowserBar, BrandLogo, SeriesLogo, getSystemTypeLabel } from './components/BrandBrowserBar';
 import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowserView';
 import { MideaArmoireOutdoorTable } from './components/MideaArmoireOutdoorTable';
+import { MideaCondorReferenceTables } from './components/MideaCondorReferenceTables';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -3751,6 +3752,12 @@ export default function App() {
                 {brandFilter === 'midea' &&
                   seriesFilter.trim().toLowerCase() === 'armoire midea' &&
                   !onlyBookmarks && <MideaArmoireOutdoorTable lang={lang} />}
+
+                {((brandFilter === 'midea' &&
+                  seriesFilter.trim().toLowerCase() === 'midea inverter') ||
+                  (brandFilter === 'condor' &&
+                    seriesFilter.trim().toLowerCase() === 'alpha')) &&
+                  !onlyBookmarks && <MideaCondorReferenceTables lang={lang} />}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">
