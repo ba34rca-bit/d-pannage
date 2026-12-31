@@ -10,8 +10,10 @@ import { GREE_INVERTER_CODES, NARDI_INVERTER_CODES } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_CODES } from './mideaArmoireCodes';
 import { GEANT_ARTICO_CODES } from './geantArticoCodes';
 import { GEANT_FROSTINE_CODES, TCL_INVERTER_CODES } from './geantFrostineCodes';
+import { DAIKIN_CODES } from './daikinSmts3Data';
 
 export const ERROR_CODES: ErrorCode[] = [
+  ...DAIKIN_CODES,
   ...CONDOR_ALPHA_CLASSIC_CODES,
   ...CONDOR_ALPHA_CODES,
   ...MIDEA_INV_CLASSIC_CODES,

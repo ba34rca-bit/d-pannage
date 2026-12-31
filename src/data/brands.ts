@@ -49,8 +49,9 @@ export const BRANDS: Brand[] = [
     nameAr: 'دايكن',
     nameEn: 'Daikin',
     origin: 'اليابان',
-    commonTypes: ['إنفرتر', 'VRV', 'كونسيلد', 'كاسيت'],
-    codeFormatHint: 'A1, E5, F3, U0, U4, L5',
+    commonTypes: ['إنفرتر', 'RA', 'SkyAir', 'VRV', 'Package', 'HRV', 'Chiller', 'Fan Coil'],
+    codeFormatHint: 'A0–AJ / C1–CJ / E0–EJ / F3–FJ / H0–HJ / J1–JF / L0–LC / P0–PJ / U0–UJ / M1–MC / 60–99',
+    series: ['SM-TS3 (RA / SkyAir / VRV)', 'Chiller (70–99)'],
   },
   {
     id: 'carrier',

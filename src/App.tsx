@@ -102,6 +102,7 @@ import { MideaArmoireOutdoorTable } from './components/MideaArmoireOutdoorTable'
 import { MideaCondorReferenceTables } from './components/MideaCondorReferenceTables';
 import { GeantArticoReferenceTables } from './components/GeantArticoReferenceTables';
 import { GeantFrostineReferenceTables } from './components/GeantFrostineReferenceTables';
+import { DaikinReferenceTables } from './components/DaikinReferenceTables';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -4265,6 +4266,10 @@ export default function App() {
                   !onlyBookmarks && (
                     <GeantFrostineReferenceTables lang={lang} titleLabel="TCL Inverter" />
                   )}
+
+                {brandFilter === 'daikin' && !onlyBookmarks && (
+                  <DaikinReferenceTables lang={lang} />
+                )}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">
