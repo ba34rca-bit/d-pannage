@@ -9,6 +9,7 @@ import {
 import { GREE_INVERTER_CODES, NARDI_INVERTER_CODES } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_CODES } from './mideaArmoireCodes';
 import { GEANT_ARTICO_CODES } from './geantArticoCodes';
+import { GEANT_FROSTINE_CODES } from './geantFrostineCodes';
 
 export const ERROR_CODES: ErrorCode[] = [
   ...CONDOR_ALPHA_CLASSIC_CODES,
@@ -16,6 +17,7 @@ export const ERROR_CODES: ErrorCode[] = [
   ...MIDEA_INV_CLASSIC_CODES,
   ...MIDEA_INVERTER_CODES,
   ...GEANT_ARTICO_CODES,
+  ...GEANT_FROSTINE_CODES,
   ...GREE_INVERTER_CODES,
   ...NARDI_INVERTER_CODES,
   ...MIDEA_ARMOIRE_CODES,

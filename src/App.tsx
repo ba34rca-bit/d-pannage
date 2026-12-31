@@ -101,6 +101,7 @@ import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowse
 import { MideaArmoireOutdoorTable } from './components/MideaArmoireOutdoorTable';
 import { MideaCondorReferenceTables } from './components/MideaCondorReferenceTables';
 import { GeantArticoReferenceTables } from './components/GeantArticoReferenceTables';
+import { GeantFrostineReferenceTables } from './components/GeantFrostineReferenceTables';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -4253,6 +4254,11 @@ export default function App() {
                   (seriesFilter.trim().toLowerCase() === 'géant artico' ||
                     seriesFilter.trim().toLowerCase() === 'geant artico') &&
                   !onlyBookmarks && <GeantArticoReferenceTables lang={lang} />}
+
+                {brandFilter === 'geant' &&
+                  (seriesFilter.trim().toLowerCase() === 'géant frostine' ||
+                    seriesFilter.trim().toLowerCase() === 'geant frostine') &&
+                  !onlyBookmarks && <GeantFrostineReferenceTables lang={lang} />}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">

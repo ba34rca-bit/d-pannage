@@ -16,8 +16,8 @@ export const BRANDS: Brand[] = [
     nameEn: 'Géant',
     origin: 'الجزائر',
     commonTypes: ['سبليت', 'إنفرتر', 'Armoire'],
-    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L1',
-    series: ['Géant Artico'],
+    codeFormatHint: 'E0–EU / F0–Fb / P0–P9 / L1 / EC / EE / EP / EH',
+    series: ['Géant Artico', 'Géant Frostine'],
   },
   {
     id: 'lg',
