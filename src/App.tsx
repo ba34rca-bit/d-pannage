@@ -4259,6 +4259,12 @@ export default function App() {
                   (seriesFilter.trim().toLowerCase() === 'géant frostine' ||
                     seriesFilter.trim().toLowerCase() === 'geant frostine') &&
                   !onlyBookmarks && <GeantFrostineReferenceTables lang={lang} />}
+
+                {brandFilter === 'tcl' &&
+                  seriesFilter.trim().toLowerCase() === 'inverter' &&
+                  !onlyBookmarks && (
+                    <GeantFrostineReferenceTables lang={lang} titleLabel="TCL Inverter" />
+                  )}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">

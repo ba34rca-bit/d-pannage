@@ -1521,6 +1521,58 @@ export const GEANT_FROSTINE_EN: Record<string, GeantFrostineLocaleEntry> = Objec
   ])
 );
 
+export const TCL_INVERTER_CODES: ErrorCode[] = RAW_FROSTINE_ENTRIES.map((entry) => ({
+  id: `tcl-inv-${entry.code.toLowerCase()}`,
+  code: entry.code,
+  brandId: 'tcl',
+  systemType: 'split',
+  series: 'Inverter',
+  category: entry.category,
+  severity: entry.severity,
+  componentId: entry.componentId,
+  title: entry.titleAr,
+  summary: entry.summaryAr,
+  causes: entry.causesAr,
+  checkSteps: entry.stepsAr,
+  safetyNote: DEFAULT_SAFETY_AR,
+  commonPart: entry.partAr,
+  ledBlink: entry.ledAr,
+  measurements: entry.measurementsAr ?? [],
+  unitTypes: ['سبليت إنفرتر (DC Inverter)'],
+}));
+
+export const TCL_INVERTER_FR: Record<string, GeantFrostineLocaleEntry> = Object.fromEntries(
+  RAW_FROSTINE_ENTRIES.map((entry) => [
+    `tcl-inv-${entry.code.toLowerCase()}`,
+    {
+      title: entry.titleFr,
+      summary: entry.summaryFr,
+      causes: entry.causesFr,
+      checkSteps: entry.stepsFr,
+      safetyNote: DEFAULT_SAFETY_FR,
+      commonPart: entry.partFr,
+      ledBlink: entry.ledFr,
+      measurements: entry.measurementsFr,
+    },
+  ])
+);
+
+export const TCL_INVERTER_EN: Record<string, GeantFrostineLocaleEntry> = Object.fromEntries(
+  RAW_FROSTINE_ENTRIES.map((entry) => [
+    `tcl-inv-${entry.code.toLowerCase()}`,
+    {
+      title: entry.titleEn,
+      summary: entry.summaryEn,
+      causes: entry.causesEn,
+      checkSteps: entry.stepsEn,
+      safetyNote: DEFAULT_SAFETY_EN,
+      commonPart: entry.partEn,
+      ledBlink: entry.ledEn,
+      measurements: entry.measurementsEn,
+    },
+  ])
+);
+
 /** Outdoor Power Source Board LED blink table (0.5s ON / 0.5s OFF × n, then 3s OFF) */
 export const GEANT_FROSTINE_ODU_BLINKS: GeantFrostineBlinkRow[] = [
   { blinks: 1, labelAr: 'حماية موديول IPM', labelFr: 'Protection IPM', labelEn: 'IPM protection' },

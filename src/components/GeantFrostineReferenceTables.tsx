@@ -11,11 +11,15 @@ import {
 
 interface GeantFrostineReferenceTablesProps {
   lang: AppLanguage;
+  titleLabel?: string;
 }
 
 type FrostineRefTab = 'odu_blink' | 'v5_blink' | 'ntc' | 'connectors';
 
-export function GeantFrostineReferenceTables({ lang }: GeantFrostineReferenceTablesProps) {
+export function GeantFrostineReferenceTables({
+  lang,
+  titleLabel = 'Géant Frostine',
+}: GeantFrostineReferenceTablesProps) {
   const [activeTab, setActiveTab] = useState<FrostineRefTab>('odu_blink');
 
   const t = (ar: string, fr: string, en: string) =>
@@ -47,18 +51,18 @@ export function GeantFrostineReferenceTables({ lang }: GeantFrostineReferenceTab
   return (
     <section
       aria-label={t(
-        'جداول المرجع التقني لمكيف Géant Frostine',
-        'Tableaux de référence technique Géant Frostine',
-        'Géant Frostine technical reference tables'
+        `جداول المرجع التقني لمكيف ${titleLabel}`,
+        `Tableaux de référence technique ${titleLabel}`,
+        `${titleLabel} technical reference tables`
       )}
       className="card-elevated mt-4 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724]"
     >
       <div className="border-b border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/70">
         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
           {t(
-            'المراجع التقنية — Géant Frostine (DC Inverter)',
-            'Références techniques — Géant Frostine (DC Inverter)',
-            'Technical Reference — Géant Frostine (DC Inverter)'
+            `المراجع التقنية — ${titleLabel} (DC Inverter)`,
+            `Références techniques — ${titleLabel} (DC Inverter)`,
+            `Technical Reference — ${titleLabel} (DC Inverter)`
           )}
         </h3>
         <div className="mt-2.5 flex flex-wrap gap-1.5">

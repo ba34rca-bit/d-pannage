@@ -14,7 +14,12 @@ import {
 } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_EN, MIDEA_ARMOIRE_FR } from './mideaArmoireCodes';
 import { GEANT_ARTICO_EN, GEANT_ARTICO_FR } from './geantArticoCodes';
-import { GEANT_FROSTINE_EN, GEANT_FROSTINE_FR } from './geantFrostineCodes';
+import {
+  GEANT_FROSTINE_EN,
+  GEANT_FROSTINE_FR,
+  TCL_INVERTER_EN,
+  TCL_INVERTER_FR,
+} from './geantFrostineCodes';
 import {
   CONDOR_ALPHA_CLASSIC_EN,
   CONDOR_ALPHA_CLASSIC_FR,
@@ -427,7 +432,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       NARDI_INVERTER_EN[code.id] ??
       MIDEA_ARMOIRE_EN[code.id] ??
       GEANT_ARTICO_EN[code.id] ??
-      GEANT_FROSTINE_EN[code.id];
+      GEANT_FROSTINE_EN[code.id] ??
+      TCL_INVERTER_EN[code.id];
     if (!ov) return code;
     return {
       ...code,
@@ -451,7 +457,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     NARDI_INVERTER_FR[code.id] ??
     MIDEA_ARMOIRE_FR[code.id] ??
     GEANT_ARTICO_FR[code.id] ??
-    GEANT_FROSTINE_FR[code.id];
+    GEANT_FROSTINE_FR[code.id] ??
+    TCL_INVERTER_FR[code.id];
   if (!ov) return code;
 
   return {

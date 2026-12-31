@@ -20,6 +20,15 @@ export const BRANDS: Brand[] = [
     series: ['Géant Artico', 'Géant Frostine'],
   },
   {
+    id: 'tcl',
+    nameAr: 'تي سي إل',
+    nameEn: 'TCL',
+    origin: 'الصين',
+    commonTypes: ['سبليت', 'إنفرتر'],
+    codeFormatHint: 'E0–EU / EC / EE / EP / EH / P0–P9',
+    series: ['Inverter'],
+  },
+  {
     id: 'lg',
     nameAr: 'إل جي',
     nameEn: 'LG',
