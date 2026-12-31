@@ -50,7 +50,10 @@ import type {
   AcComponentId,
   AppView,
   Brand,
+  ChatAttachmentKind,
+  ChatAttachmentSource,
   ChatMessage,
+  ChatMessageAttachment,
   ChatTopic,
   ErrorCode,
   FaultCategory,
@@ -61,6 +64,7 @@ import type {
   UserRole,
   UserStatus,
 } from './types';
+import { cleanupChatAttachment } from './utils/chatAttachments';
 import { BRANDS, CATEGORIES, CATEGORY_MAP } from './data/brands';
 import { ERROR_CODES } from './data/errorCodes';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -760,6 +764,42 @@ export default function App() {
               replyToSnippet:
                 typeof data.replyToSnippet === 'string' && data.replyToSnippet
                   ? data.replyToSnippet
+                  : undefined,
+              attachmentKind:
+                data.attachmentKind === 'image' ||
+                data.attachmentKind === 'video' ||
+                data.attachmentKind === 'file'
+                  ? (data.attachmentKind as ChatAttachmentKind)
+                  : undefined,
+              attachmentName:
+                typeof data.attachmentName === 'string' && data.attachmentName
+                  ? data.attachmentName
+                  : undefined,
+              attachmentMime:
+                typeof data.attachmentMime === 'string' && data.attachmentMime
+                  ? data.attachmentMime
+                  : undefined,
+              attachmentSize:
+                typeof data.attachmentSize === 'number' && data.attachmentSize >= 0
+                  ? data.attachmentSize
+                  : undefined,
+              attachmentSource:
+                data.attachmentSource === 'storage' ||
+                data.attachmentSource === 'firestore' ||
+                data.attachmentSource === 'link'
+                  ? (data.attachmentSource as ChatAttachmentSource)
+                  : undefined,
+              attachmentUrl:
+                typeof data.attachmentUrl === 'string' && data.attachmentUrl
+                  ? data.attachmentUrl
+                  : undefined,
+              attachmentId:
+                typeof data.attachmentId === 'string' && data.attachmentId
+                  ? data.attachmentId
+                  : undefined,
+              attachmentStoragePath:
+                typeof data.attachmentStoragePath === 'string' && data.attachmentStoragePath
+                  ? data.attachmentStoragePath
                   : undefined,
               clientCreatedAt:
                 typeof data.clientCreatedAt === 'number' && data.clientCreatedAt > 0
@@ -1618,10 +1658,13 @@ export default function App() {
     brandTag?: string;
     codeTag?: string;
     replyTo?: { id: string; author: string; snippet: string };
+    attachment?: ChatMessageAttachment;
   }) => {
     if (!profile || !isAuthorized) return;
     const cleanText = payload.text.trim().slice(0, 1000);
-    if (!cleanText) return;
+    const att = payload.attachment;
+    const hasValidAtt = Boolean(att && (att.url || att.attachmentId));
+    if (!cleanText && !hasValidAtt) return;
 
     const cleanName = (profile.username || 'فني').trim().slice(0, 60) || 'فني';
     const docData: Record<string, unknown> = {
@@ -1650,6 +1693,19 @@ export default function App() {
       }
     }
 
+    if (att && hasValidAtt) {
+      docData.attachmentKind = att.kind;
+      docData.attachmentSource = att.source;
+      if (att.name) docData.attachmentName = att.name.trim().slice(0, 140);
+      if (att.mime) docData.attachmentMime = att.mime.trim().slice(0, 100);
+      if (typeof att.size === 'number' && att.size >= 0 && att.size <= 52428800) {
+        docData.attachmentSize = Math.round(att.size);
+      }
+      if (att.url) docData.attachmentUrl = att.url.trim().slice(0, 1000);
+      if (att.attachmentId) docData.attachmentId = att.attachmentId.slice(0, 128);
+      if (att.storagePath) docData.attachmentStoragePath = att.storagePath.slice(0, 260);
+    }
+
     const colRef = collection(db, 'chatMessages');
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       // Queue in Firestore IndexedDB immediately without awaiting server ACK
@@ -1666,8 +1722,9 @@ export default function App() {
     }
   };
 
-  const handleDeleteChatMessage = async (messageId: string) => {
+  const handleDeleteChatMessage = async (message: ChatMessage) => {
     if (!profile || !isAuthorized) return;
+    const messageId = message.id;
     const path = `chatMessages/${messageId}`;
     const docRef = doc(db, 'chatMessages', messageId);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -1678,6 +1735,7 @@ export default function App() {
     }
     try {
       await deleteDoc(docRef);
+      void cleanupChatAttachment(message);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }

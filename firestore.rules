@@ -195,20 +195,54 @@ service cloud.firestore {
           'authorId', 'authorName', 'authorRole', 'topic',
           'text', 'brandTag', 'codeTag',
           'replyToId', 'replyToAuthor', 'replyToSnippet',
+          'attachmentKind', 'attachmentName', 'attachmentMime',
+          'attachmentSize', 'attachmentSource', 'attachmentUrl',
+          'attachmentId', 'attachmentStoragePath',
           'clientCreatedAt', 'createdAt'
         ])
         && isValidId(data.authorId)
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
         && data.authorRole in ['admin', 'technician']
         && data.topic in ['general', 'faults', 'ideas', 'tips']
-        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.text is string && data.text.size() <= 1000
+        && (
+          data.text.size() >= 1
+          || ('attachmentUrl' in data && data.attachmentUrl is string && data.attachmentUrl.size() > 0)
+          || ('attachmentId' in data && data.attachmentId is string && data.attachmentId.size() > 0)
+        )
         && isOptString(data, 'brandTag', 40)
         && isOptString(data, 'codeTag', 30)
         && isOptString(data, 'replyToId', 128)
         && isOptString(data, 'replyToAuthor', 60)
         && isOptString(data, 'replyToSnippet', 140)
+        && (!('attachmentKind' in data) || data.attachmentKind in ['image', 'video', 'file'])
+        && isOptString(data, 'attachmentName', 140)
+        && isOptString(data, 'attachmentMime', 100)
+        && (!('attachmentSize' in data) || ((data.attachmentSize is int || data.attachmentSize is float) && data.attachmentSize >= 0 && data.attachmentSize <= 52428800))
+        && (!('attachmentSource' in data) || data.attachmentSource in ['storage', 'firestore', 'link'])
+        && (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 1000 && data.attachmentUrl.matches('^https?://.+')))
+        && (!('attachmentId' in data) || isValidId(data.attachmentId))
+        && isOptString(data, 'attachmentStoragePath', 260)
         && (data.clientCreatedAt is int || data.clientCreatedAt is float)
         && data.clientCreatedAt > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatAttachment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'mimeType', 'fileName', 'sizeBytes', 'dataUrl', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'mimeType', 'fileName', 'sizeBytes', 'dataUrl', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.mimeType in ['image/jpeg', 'image/webp', 'image/png', 'application/pdf', 'text/plain']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140
+        && (data.sizeBytes is int || data.sizeBytes is float)
+        && data.sizeBytes >= 1 && data.sizeBytes <= 350000
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 480000
+        && data.dataUrl[0:30].matches('^data:(image/(jpeg|webp|png)|application/pdf|text/plain);base64,.*')
         && data.createdAt is timestamp;
     }
 
@@ -382,6 +416,23 @@ service cloud.firestore {
 
       allow delete: if isValidId(messageId)
         && (isAdmin() || (isActiveTechnician() && existing().authorId == request.auth.uid));
+    }
+
+    match /chatAttachments/{attachmentId} {
+      // On-demand single-doc fetch only; listing all media docs is disallowed
+      allow get: if isValidId(attachmentId) && (isAdmin() || isActiveTechnician());
+      allow list: if false;
+
+      allow create: if isValidId(attachmentId)
+        && (isAdmin() || isActiveTechnician())
+        && isValidChatAttachment(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(attachmentId)
+        && (isAdmin() || (isActiveTechnician() && existing().ownerId == request.auth.uid));
     }
 
   }

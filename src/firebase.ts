@@ -14,6 +14,7 @@ import {
   getDocFromServer,
   type Firestore,
 } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -36,6 +37,7 @@ function createFirestoreInstance(): Firestore {
 
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 auth.useDeviceLanguage();
 
 // Persist login reliably across mobile app switches; fail gracefully in restricted private modes

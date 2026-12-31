@@ -116,6 +116,19 @@ export interface PublicSettings {
 }
 
 export type ChatTopic = 'general' | 'faults' | 'ideas' | 'tips';
+export type ChatAttachmentKind = 'image' | 'video' | 'file';
+export type ChatAttachmentSource = 'storage' | 'firestore' | 'link';
+
+export interface ChatMessageAttachment {
+  kind: ChatAttachmentKind;
+  name: string;
+  mime?: string;
+  size?: number;
+  source: ChatAttachmentSource;
+  url?: string;
+  attachmentId?: string;
+  storagePath?: string;
+}
 
 export interface ChatMessage {
   id: string;
@@ -129,6 +142,14 @@ export interface ChatMessage {
   replyToId?: string;
   replyToAuthor?: string;
   replyToSnippet?: string;
+  attachmentKind?: ChatAttachmentKind;
+  attachmentName?: string;
+  attachmentMime?: string;
+  attachmentSize?: number;
+  attachmentSource?: ChatAttachmentSource;
+  attachmentUrl?: string;
+  attachmentId?: string;
+  attachmentStoragePath?: string;
   clientCreatedAt: number;
   createdAt?: unknown;
   hasPendingWrites?: boolean;

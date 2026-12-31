@@ -419,7 +419,7 @@
         },
         "text": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 1000
         },
         "brandTag": {
@@ -442,6 +442,39 @@
           "type": "string",
           "maxLength": 140
         },
+        "attachmentKind": {
+          "type": "string",
+          "enum": ["image", "video", "file"]
+        },
+        "attachmentName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "attachmentMime": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "attachmentSize": {
+          "type": "number"
+        },
+        "attachmentSource": {
+          "type": "string",
+          "enum": ["storage", "firestore", "link"]
+        },
+        "attachmentUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachmentStoragePath": {
+          "type": "string",
+          "maxLength": 260
+        },
         "clientCreatedAt": {
           "type": "number"
         },
@@ -459,6 +492,41 @@
         "clientCreatedAt",
         "createdAt"
       ]
+    },
+    "ChatAttachment": {
+      "title": "ChatAttachment",
+      "description": "Compressed image or small document fallback attachment stored separately from chatMessages for on-demand loading.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/webp", "image/png", "application/pdf", "text/plain"]
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 480000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "mimeType", "fileName", "sizeBytes", "dataUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -489,6 +557,10 @@
     "/chatMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Live discussion messages posted by active technicians and admins."
+    },
+    "/chatAttachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/ChatAttachment" },
+      "description": "On-demand small chat attachments (compressed images / small PDFs) stored separately from chatMessages."
     }
   }
 }
