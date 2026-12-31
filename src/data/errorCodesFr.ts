@@ -7,6 +7,7 @@ import {
   NARDI_INVERTER_EN,
   NARDI_INVERTER_FR,
 } from './greeInverterCodes';
+import { MIDEA_ARMOIRE_EN, MIDEA_ARMOIRE_FR } from './mideaArmoireCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -407,7 +408,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       ERROR_CODES_EN[code.id] ??
       CONDOR_ALPHA_EN[code.id] ??
       GREE_INVERTER_EN[code.id] ??
-      NARDI_INVERTER_EN[code.id];
+      NARDI_INVERTER_EN[code.id] ??
+      MIDEA_ARMOIRE_EN[code.id];
     if (!ov) return code;
     return {
       ...code,
@@ -417,6 +419,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       checkSteps: ov.checkSteps ?? CATEGORY_STEPS_EN[code.category] ?? code.checkSteps,
       safetyNote: ov.safetyNote ?? DEFAULT_SAFETY_EN,
       commonPart: ov.commonPart ?? CATEGORY_COMMON_PART_EN[code.category] ?? code.commonPart,
+      measurements: ov.measurements ?? code.measurements,
       ledBlink: ov.ledBlink ?? (code.ledBlink ? code.ledBlink.replace(/ومضات|ومضة/g, 'blinks') : undefined),
     };
   }
@@ -424,7 +427,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     ERROR_CODES_FR[code.id] ??
     CONDOR_ALPHA_FR[code.id] ??
     GREE_INVERTER_FR[code.id] ??
-    NARDI_INVERTER_FR[code.id];
+    NARDI_INVERTER_FR[code.id] ??
+    MIDEA_ARMOIRE_FR[code.id];
   if (!ov) return code;
 
   return {
@@ -435,6 +439,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     checkSteps: ov.checkSteps ?? CATEGORY_STEPS_FR[code.category] ?? code.checkSteps,
     safetyNote: ov.safetyNote ?? DEFAULT_SAFETY_FR,
     commonPart: ov.commonPart ?? CATEGORY_COMMON_PART_FR[code.category] ?? code.commonPart,
+    measurements: ov.measurements ?? code.measurements,
     ledBlink: ov.ledBlink ?? (code.ledBlink ? code.ledBlink.replace(/ومضات|ومضة/g, 'clignotements') : undefined),
   };
 }
