@@ -15,12 +15,12 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'تشخيص — مرجع أعطال التكييف',
-          short_name: 'تشخيص',
+          name: 'Tashkhees — Diagnostic Climatisation',
+          short_name: 'Tashkhees',
           description:
-            'مرجع احترافي شامل لأكواد أعطال أجهزة التكييف وتشخيصها خطوة بخطوة، مع أدوات الفني وسجل الصيانة وإدارة العضويات.',
-          lang: 'ar',
-          dir: 'rtl',
+            'Guide professionnel des codes erreur de climatisation étape par étape, avec outils de mesure NTC/bar, chat techniciens et journal d’interventions.',
+          lang: 'fr',
+          dir: 'ltr',
           theme_color: '#0b63ce',
           background_color: '#f4f6f9',
           display: 'standalone',
@@ -56,7 +56,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          navigateFallbackDenylist: [/^\/__\/auth\//, /^\/__\/firebase\//, /^\/api\//],
+          navigateFallbackDenylist: [/^\/__\/auth\//, /^\/__\/firebase\//, /^\/api\//, /^\/\.well-known\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

@@ -15,19 +15,19 @@ interface LanguageContextValue {
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
-  lang: 'ar',
-  isAr: true,
-  isFr: false,
+  lang: 'fr',
+  isAr: false,
+  isFr: true,
   isEn: false,
-  dir: 'rtl',
+  dir: 'ltr',
   setLang: () => {},
   toggleLang: () => {},
-  t: (ar) => ar,
+  t: (_ar, fr) => fr,
 });
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useLocalStorage<AppLanguage>('tashkhees:lang', 'ar');
-  const safeLang: AppLanguage = lang === 'fr' ? 'fr' : lang === 'en' ? 'en' : 'ar';
+  const [lang, setLang] = useLocalStorage<AppLanguage>('tashkhees:lang:v2', 'fr');
+  const safeLang: AppLanguage = lang === 'ar' ? 'ar' : lang === 'en' ? 'en' : 'fr';
   const dir: 'rtl' | 'ltr' = safeLang === 'ar' ? 'rtl' : 'ltr';
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [safeLang, dir]);
 
   const toggleLang = () =>
-    setLang(safeLang === 'ar' ? 'fr' : safeLang === 'fr' ? 'en' : 'ar');
+    setLang(safeLang === 'fr' ? 'ar' : safeLang === 'ar' ? 'en' : 'fr');
 
   const t = (ar: string, fr: string, en: string) =>
     safeLang === 'fr' ? fr : safeLang === 'en' ? en : ar;

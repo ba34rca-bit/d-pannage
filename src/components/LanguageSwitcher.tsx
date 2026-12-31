@@ -5,8 +5,8 @@ interface LanguageSwitcherProps {
 }
 
 const LANGUAGES: Array<{ id: AppLanguage; label: string }> = [
-  { id: 'ar', label: 'AR' },
   { id: 'fr', label: 'FR' },
+  { id: 'ar', label: 'AR' },
   { id: 'en', label: 'EN' },
 ];
 

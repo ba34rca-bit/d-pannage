@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.d_pannage_wheat.twa",
+        "sha256_cert_fingerprints": ["97:CE:2E:A1:7B:72:64:E6:31:20:8E:2C:CF:5D:E8:A4:82:ED:4F:1D:40:BF:6C:43:F1:EC:3B:27:D9:88:E1:90"]
+      }
+    }]
