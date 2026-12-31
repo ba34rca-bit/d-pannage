@@ -11,6 +11,15 @@ export const BRANDS: Brand[] = [
     series: ['Alpha'],
   },
   {
+    id: 'geant',
+    nameAr: 'جيون',
+    nameEn: 'Géant',
+    origin: 'الجزائر',
+    commonTypes: ['سبليت', 'إنفرتر', 'Armoire'],
+    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L1',
+    series: ['Géant Artico'],
+  },
+  {
     id: 'lg',
     nameAr: 'إل جي',
     nameEn: 'LG',

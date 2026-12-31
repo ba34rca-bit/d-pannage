@@ -24,6 +24,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   Bookmark,
@@ -44,6 +45,7 @@ import {
   Stethoscope,
   Sun,
   Tag,
+  Trash2,
   X,
 } from 'lucide-react';
 import type {
@@ -98,6 +100,7 @@ import { BrandBrowserBar, BrandLogo, SeriesLogo, getSystemTypeLabel } from './co
 import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowserView';
 import { MideaArmoireOutdoorTable } from './components/MideaArmoireOutdoorTable';
 import { MideaCondorReferenceTables } from './components/MideaCondorReferenceTables';
+import { GeantArticoReferenceTables } from './components/GeantArticoReferenceTables';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -236,6 +239,11 @@ export default function App() {
   const [brandLogoDraft, setBrandLogoDraft] = useState('');
   const [brandLogoError, setBrandLogoError] = useState<string | null>(null);
   const [brandLogoBusy, setBrandLogoBusy] = useState(false);
+  const [showSeriesRenameEditor, setShowSeriesRenameEditor] = useState(false);
+  const [seriesRenameDraft, setSeriesRenameDraft] = useState('');
+  const [confirmSectionDelete, setConfirmSectionDelete] = useState(false);
+  const [confirmDeleteCodeId, setConfirmDeleteCodeId] = useState<string | null>(null);
+  const [sectionActionBusy, setSectionActionBusy] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'all' | FaultCategory>('all');
   const [onlyBookmarks, setOnlyBookmarks] = useState(false);
 
@@ -1383,6 +1391,264 @@ export default function App() {
     });
   };
 
+  const buildSafeCodeDocFields = (
+    code: ErrorCode,
+    overrides?: { series?: string; isDeleted?: boolean }
+  ): Record<string, unknown> => {
+    const validCategories: FaultCategory[] = [
+      'sensors',
+      'electrical',
+      'refrigerant',
+      'compressor',
+      'fan',
+      'drain',
+      'pcb',
+      'communication',
+    ];
+    const validComponents: AcComponentId[] = [
+      'indoor_pcb',
+      'room_sensor',
+      'evap_sensor',
+      'indoor_fan',
+      'drain_system',
+      'comm_cable',
+      'refrigerant_pipes',
+      'outdoor_pcb',
+      'compressor',
+      'outdoor_fan',
+      'cond_sensor',
+      'four_way_valve',
+    ];
+    const validSeverities = ['critical', 'warning', 'info'] as const;
+    const validSystems: SystemType[] = ['split', 'multi_split', 'hvac'];
+
+    const safeCode = (code.code || 'ERR').trim().slice(0, 30) || 'ERR';
+    const rawTitle = (code.title || safeCode).trim();
+    const safeTitle = (rawTitle.length >= 2 ? rawTitle : `${safeCode} - fault`).slice(0, 160);
+    const rawSys = code.systemType ?? brandMap[code.brandId]?.systemType ?? 'split';
+    const safeSystem: SystemType = validSystems.includes(rawSys) ? rawSys : 'split';
+    const safeCategory: FaultCategory = validCategories.includes(code.category)
+      ? code.category
+      : 'pcb';
+    const safeComponent: AcComponentId = validComponents.includes(code.componentId)
+      ? code.componentId
+      : 'indoor_pcb';
+    const rawSev = code.severity ?? 'warning';
+    const safeSeverity = (validSeverities as readonly string[]).includes(rawSev)
+      ? rawSev
+      : 'warning';
+
+    return {
+      code: safeCode,
+      brandId: (code.brandId || 'unknown').trim().slice(0, 40) || 'unknown',
+      systemType: safeSystem,
+      category: safeCategory,
+      severity: safeSeverity,
+      componentId: safeComponent,
+      title: safeTitle,
+      summary: (code.summary || '').slice(0, 600),
+      causes: (code.causes ?? []).slice(0, 15).map((s) => String(s).slice(0, 400)),
+      checkSteps: (code.checkSteps ?? []).slice(0, 20).map((s) => String(s).slice(0, 400)),
+      safetyNote: (code.safetyNote || '').slice(0, 300),
+      commonPart: (code.commonPart || '').slice(0, 120),
+      series: (overrides?.series ?? code.series ?? '').trim().slice(0, 60),
+      model: (code.model ?? '').trim().slice(0, 80),
+      ledBlink: (code.ledBlink ?? '').trim().slice(0, 100),
+      isOverride: builtInCodeIdSet.has(code.id),
+      isDeleted: overrides?.isDeleted ?? false,
+    };
+  };
+
+  const handleRenameSection = async (brand: Brand, oldSeriesKey: string, newName: string) => {
+    if (!profile || !isAdmin) return;
+    const cleanName = newName.trim().slice(0, 60);
+    if (!cleanName) return;
+    const isGeneral = oldSeriesKey === GENERAL_SERIES_KEY;
+    if (!isGeneral && oldSeriesKey.trim() === cleanName) return;
+
+    const oldLower = oldSeriesKey.trim().toLowerCase();
+    const newKey = normalizeSeriesKey(cleanName);
+    const oldKey = normalizeSeriesKey(oldSeriesKey);
+    const existingDocIds = new Set(customCodes.map((c) => c.id));
+
+    const matchingCodes = allErrorCodes.filter((c) => {
+      if (c.brandId !== brand.id) return false;
+      const s = (c.series ?? '').trim();
+      return isGeneral ? !s : s.toLowerCase() === oldLower;
+    });
+
+    try {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < matchingCodes.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const code of matchingCodes.slice(i, i + CHUNK_SIZE)) {
+          const docRef = doc(db, 'customErrorCodes', code.id);
+          const fields = buildSafeCodeDocFields(code, { series: cleanName, isDeleted: false });
+          if (existingDocIds.has(code.id)) {
+            batch.update(docRef, {
+              ...fields,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            batch.set(docRef, {
+              ...fields,
+              createdBy: profile.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+        await batch.commit();
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'customErrorCodes');
+      return;
+    }
+
+    const currentSeries = brand.series ?? [];
+    const nextSeries: string[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (val: string) => {
+      const tVal = val.trim();
+      if (!tVal) return;
+      const k = tVal.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      nextSeries.push(tVal);
+    };
+    for (const s of currentSeries) {
+      if (!isGeneral && s.trim().toLowerCase() === oldLower) {
+        pushUnique(cleanName);
+      } else {
+        pushUnique(s);
+      }
+    }
+    pushUnique(cleanName);
+
+    const nextLogos = { ...sanitizeSeriesLogos(brand.seriesLogos) };
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    if (!isGeneral && oldKey !== newKey) {
+      if (nextLogos[oldKey] && !nextLogos[newKey]) {
+        nextLogos[newKey] = nextLogos[oldKey];
+      }
+      delete nextLogos[oldKey];
+      if (nextSeriesModels[oldKey]) {
+        nextSeriesModels[newKey] = sanitizeModelList(
+          [...(nextSeriesModels[newKey] ?? []), ...nextSeriesModels[oldKey]],
+          40
+        );
+        delete nextSeriesModels[oldKey];
+      }
+    }
+
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      series: nextSeries,
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: nextLogos,
+      models: sanitizeModelList(brand.models),
+      seriesModels: nextSeriesModels,
+    });
+
+    if (
+      brandFilter === brand.id &&
+      (seriesFilter === oldSeriesKey || (isGeneral && seriesFilter === 'all'))
+    ) {
+      setSeriesFilter(cleanName);
+      setShowSeriesRenameEditor(false);
+      setSeriesRenameDraft('');
+    }
+  };
+
+  const handleDeleteSection = async (brand: Brand, seriesKey: string) => {
+    if (!profile || !isAdmin) return;
+    const isGeneral = seriesKey === GENERAL_SERIES_KEY;
+    const targetLower = seriesKey.trim().toLowerCase();
+    const existingDocIds = new Set(customCodes.map((c) => c.id));
+
+    const matchingCodes = allErrorCodes.filter((c) => {
+      if (c.brandId !== brand.id) return false;
+      const s = (c.series ?? '').trim();
+      return isGeneral ? !s : s.toLowerCase() === targetLower;
+    });
+    const deletedIdSet = new Set(matchingCodes.map((c) => c.id));
+
+    try {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < matchingCodes.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const code of matchingCodes.slice(i, i + CHUNK_SIZE)) {
+          const docRef = doc(db, 'customErrorCodes', code.id);
+          if (!builtInCodeIdSet.has(code.id)) {
+            batch.delete(docRef);
+          } else {
+            const fields = buildSafeCodeDocFields(code, { isDeleted: true });
+            if (existingDocIds.has(code.id)) {
+              batch.update(docRef, {
+                ...fields,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              batch.set(docRef, {
+                ...fields,
+                createdBy: profile.uid,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        }
+        await batch.commit();
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'customErrorCodes');
+      return;
+    }
+
+    if (modalCodeId && deletedIdSet.has(modalCodeId)) setModalCodeId(null);
+    if (selectedCodeId && deletedIdSet.has(selectedCodeId)) setSelectedCodeId('');
+
+    if (!isGeneral) {
+      await handleQuickRemoveSeries(brand, seriesKey);
+    }
+
+    if (
+      brandFilter === brand.id &&
+      (seriesFilter === seriesKey || (isGeneral && seriesFilter === 'all'))
+    ) {
+      setConfirmSectionDelete(false);
+      setShowSeriesRenameEditor(false);
+      setSeriesRenameDraft('');
+      setSeriesFilter('all');
+      setModelFilter('all');
+      const remainingNamedSeries = (seriesByBrand[brand.id] ?? []).filter(
+        (s) => isGeneral || s.trim().toLowerCase() !== targetLower
+      );
+      if (remainingNamedSeries.length > 0) {
+        setBrowseStep('series');
+      } else {
+        setBrowseStep('brands');
+        setBrandFilter('all');
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!confirmSectionDelete) return;
+    const timer = window.setTimeout(() => setConfirmSectionDelete(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [confirmSectionDelete]);
+
+  useEffect(() => {
+    if (!confirmDeleteCodeId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteCodeId(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteCodeId]);
+
   const handleUpdateBrandLogo = async (brand: Brand, logoUrl: string) => {
     await handleSaveBrand({
       id: brand.id,
@@ -2329,6 +2595,10 @@ export default function App() {
     setModelFilter('all');
     setShowBrandLogoEditor(false);
     setBrandLogoError(null);
+    setShowSeriesRenameEditor(false);
+    setSeriesRenameDraft('');
+    setConfirmSectionDelete(false);
+    setConfirmDeleteCodeId(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2347,6 +2617,10 @@ export default function App() {
     setSeriesModelDraft('');
     setShowBrandLogoEditor(false);
     setBrandLogoError(null);
+    setShowSeriesRenameEditor(false);
+    setSeriesRenameDraft('');
+    setConfirmSectionDelete(false);
+    setConfirmDeleteCodeId(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2361,6 +2635,10 @@ export default function App() {
     setSeriesModelDraft('');
     setShowBrandLogoEditor(false);
     setBrandLogoError(null);
+    setShowSeriesRenameEditor(false);
+    setSeriesRenameDraft('');
+    setConfirmSectionDelete(false);
+    setConfirmDeleteCodeId(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2377,6 +2655,10 @@ export default function App() {
     setSeriesModelDraft('');
     setShowBrandLogoEditor(false);
     setBrandLogoError(null);
+    setShowSeriesRenameEditor(false);
+    setSeriesRenameDraft('');
+    setConfirmSectionDelete(false);
+    setConfirmDeleteCodeId(null);
     setSearchQuery('');
     setCategoryFilter('all');
     setOnlyBookmarks(false);
@@ -2391,6 +2673,10 @@ export default function App() {
       setSeriesModelDraft('');
       setShowBrandLogoEditor(false);
       setBrandLogoError(null);
+      setShowSeriesRenameEditor(false);
+      setSeriesRenameDraft('');
+      setConfirmSectionDelete(false);
+      setConfirmDeleteCodeId(null);
       setSearchQuery('');
       setCategoryFilter('all');
       setBrowseStep('series');
@@ -2822,6 +3108,8 @@ export default function App() {
                 onSelectModel={handleEnterModel}
                 onAddSeries={handleQuickAddSeries}
                 onRemoveSeries={handleQuickRemoveSeries}
+                onRenameSeries={handleRenameSection}
+                onDeleteSection={handleDeleteSection}
                 onDeleteBrand={handleDeleteAnyBrand}
                 onUpdateBrandLogo={handleUpdateBrandLogo}
                 onUpdateSeriesLogo={handleUpdateSeriesLogo}
@@ -2970,6 +3258,8 @@ export default function App() {
                             type="button"
                             onClick={() => {
                               setShowBrandLogoEditor(false);
+                              setShowSeriesRenameEditor(false);
+                              setConfirmSectionDelete(false);
                               setShowSeriesModelEditor((v) => !v);
                             }}
                             className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
@@ -2984,6 +3274,85 @@ export default function App() {
                             </span>
                           </button>
                         )}
+                        {activeBrand &&
+                          (seriesFilter !== 'all' || !activeBrandHasSeries) && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={sectionActionBusy}
+                                onClick={() => {
+                                  const isGen =
+                                    seriesFilter === GENERAL_SERIES_KEY || seriesFilter === 'all';
+                                  setShowBrandLogoEditor(false);
+                                  setShowSeriesModelEditor(false);
+                                  setConfirmSectionDelete(false);
+                                  setSeriesRenameDraft(isGen ? '' : seriesFilter);
+                                  setShowSeriesRenameEditor((v) => !v);
+                                }}
+                                title={
+                                  seriesFilter === GENERAL_SERIES_KEY || seriesFilter === 'all'
+                                    ? t(
+                                        'تسمية أو نقل هذا القسم',
+                                        'Nommer ou déplacer cette section',
+                                        'Name or move this section'
+                                      )
+                                    : t('تعديل اسم القسم', 'Renommer la section', 'Rename section')
+                                }
+                                aria-label={t(
+                                  'تعديل اسم القسم',
+                                  'Renommer la section',
+                                  'Rename section'
+                                )}
+                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
+                                  showSeriesRenameEditor
+                                    ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                                }`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sectionActionBusy}
+                                onClick={async () => {
+                                  const targetKey =
+                                    seriesFilter !== 'all' ? seriesFilter : GENERAL_SERIES_KEY;
+                                  if (!confirmSectionDelete) {
+                                    setShowSeriesRenameEditor(false);
+                                    setConfirmSectionDelete(true);
+                                    return;
+                                  }
+                                  setSectionActionBusy(true);
+                                  try {
+                                    await handleDeleteSection(activeBrand, targetKey);
+                                  } finally {
+                                    setSectionActionBusy(false);
+                                    setConfirmSectionDelete(false);
+                                  }
+                                }}
+                                title={t(
+                                  'حذف القسم وأكواده',
+                                  'Supprimer la section et ses codes',
+                                  'Delete section and its codes'
+                                )}
+                                aria-label={t(
+                                  'حذف القسم وأكواده',
+                                  'Supprimer la section et ses codes',
+                                  'Delete section and its codes'
+                                )}
+                                className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border px-2 text-xs font-bold transition-colors disabled:opacity-50 ${
+                                  confirmSectionDelete
+                                    ? 'border-red-600 bg-red-600 text-white hover:bg-red-700'
+                                    : 'border-red-200 bg-white text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950/40'
+                                }`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {confirmSectionDelete && (
+                                  <span>{t('تأكيد', 'OK', 'Confirm')}</span>
+                                )}
+                              </button>
+                            </>
+                          )}
                         <button
                           type="button"
                           onClick={() =>
@@ -3109,6 +3478,69 @@ export default function App() {
                       )}
                     </form>
                   )}
+
+                  {/* Inline Section Rename Editor (works for named series & General codes) */}
+                  {isAdmin &&
+                    activeBrand &&
+                    showSeriesRenameEditor &&
+                    (seriesFilter !== 'all' || !activeBrandHasSeries) && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const trimmed = seriesRenameDraft.trim().slice(0, 60);
+                          if (!trimmed) return;
+                          const targetKey =
+                            seriesFilter !== 'all' ? seriesFilter : GENERAL_SERIES_KEY;
+                          setSectionActionBusy(true);
+                          try {
+                            await handleRenameSection(activeBrand, targetKey, trimmed);
+                          } finally {
+                            setSectionActionBusy(false);
+                          }
+                        }}
+                        className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800"
+                      >
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={seriesRenameDraft}
+                          onChange={(e) => setSeriesRenameDraft(e.target.value)}
+                          placeholder={
+                            seriesFilter === GENERAL_SERIES_KEY || seriesFilter === 'all'
+                              ? t(
+                                  'اسم القسم الجديد (مثال: Split Standard)',
+                                  'Nom de la section (ex : Split Standard)',
+                                  'New section name (e.g. Split Standard)'
+                                )
+                              : t(
+                                  'الاسم الجديد للقسم...',
+                                  'Nouveau nom de section...',
+                                  'New section name...'
+                                )
+                          }
+                          className="h-9 min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:bg-slate-900"
+                        />
+                        <button
+                          type="submit"
+                          disabled={sectionActionBusy || !seriesRenameDraft.trim()}
+                          className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#0b63ce] px-3.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {t('حفظ الاسم', 'Enregistrer', 'Save')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowSeriesRenameEditor(false);
+                            setSeriesRenameDraft('');
+                          }}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                          aria-label={t('إغلاق', 'Fermer', 'Close')}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </form>
+                    )}
 
                   {/* Inline Series Compatible Models Bar (visible inside a named series) */}
                   {activeBrand &&
@@ -3584,17 +4016,46 @@ export default function App() {
 
                             <div className="flex shrink-0 items-center gap-0.5">
                               {isAdmin && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openEditCodeModal(raw);
-                                  }}
-                                  aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openEditCodeModal(raw);
+                                    }}
+                                    aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                    className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (confirmDeleteCodeId !== raw.id) {
+                                        setConfirmDeleteCodeId(raw.id);
+                                        return;
+                                      }
+                                      setConfirmDeleteCodeId(null);
+                                      void handleDeleteOrHideCode(raw);
+                                    }}
+                                    aria-label={t(
+                                      'حذف أو إخفاء الكود',
+                                      'Supprimer ou masquer le code',
+                                      'Delete or hide code'
+                                    )}
+                                    className={`flex h-9 items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-bold transition-colors ${
+                                      confirmDeleteCodeId === raw.id
+                                        ? 'bg-red-600 text-white hover:bg-red-700'
+                                        : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400'
+                                    }`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                    {confirmDeleteCodeId === raw.id && (
+                                      <span>{t('تأكيد', 'OK', 'OK')}</span>
+                                    )}
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
@@ -3704,17 +4165,46 @@ export default function App() {
                                 <td className="whitespace-nowrap px-4 py-3 text-end align-top">
                                   <div className="inline-flex items-center gap-1">
                                     {isAdmin && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          openEditCodeModal(raw);
-                                        }}
-                                        aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
-                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
-                                      >
-                                        <Pencil className="h-4 w-4" />
-                                      </button>
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openEditCodeModal(raw);
+                                          }}
+                                          aria-label={t('تعديل الكود', 'Modifier le code', 'Edit code')}
+                                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-blue-50 hover:text-[#0b63ce] dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
+                                        >
+                                          <Pencil className="h-4 w-4" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (confirmDeleteCodeId !== raw.id) {
+                                              setConfirmDeleteCodeId(raw.id);
+                                              return;
+                                            }
+                                            setConfirmDeleteCodeId(null);
+                                            void handleDeleteOrHideCode(raw);
+                                          }}
+                                          aria-label={t(
+                                            'حذف أو إخفاء الكود',
+                                            'Supprimer ou masquer le code',
+                                            'Delete or hide code'
+                                          )}
+                                          className={`inline-flex h-8 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-bold transition-colors ${
+                                            confirmDeleteCodeId === raw.id
+                                              ? 'bg-red-600 text-white hover:bg-red-700'
+                                              : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400'
+                                          }`}
+                                        >
+                                          <Trash2 className="h-4 w-4" />
+                                          {confirmDeleteCodeId === raw.id && (
+                                            <span>{t('تأكيد', 'OK', 'OK')}</span>
+                                          )}
+                                        </button>
+                                      </>
                                     )}
                                     <button
                                       type="button"
@@ -3758,6 +4248,11 @@ export default function App() {
                   (brandFilter === 'condor' &&
                     seriesFilter.trim().toLowerCase() === 'alpha')) &&
                   !onlyBookmarks && <MideaCondorReferenceTables lang={lang} />}
+
+                {brandFilter === 'geant' &&
+                  (seriesFilter.trim().toLowerCase() === 'géant artico' ||
+                    seriesFilter.trim().toLowerCase() === 'geant artico') &&
+                  !onlyBookmarks && <GeantArticoReferenceTables lang={lang} />}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">

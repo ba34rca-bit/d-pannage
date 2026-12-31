@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Image as ImageIcon,
   Layers,
+  Pencil,
   Plus,
   Tag,
   Trash2,
@@ -36,6 +37,8 @@ interface SeriesBrowserViewProps {
   onSelectModel?: (seriesKey: string | null, modelName: string) => void;
   onAddSeries?: (brand: Brand, seriesName: string, modelsInput?: string) => Promise<void>;
   onRemoveSeries?: (brand: Brand, seriesName: string) => Promise<void>;
+  onRenameSeries?: (brand: Brand, oldSeriesKey: string, newName: string) => Promise<void>;
+  onDeleteSection?: (brand: Brand, seriesKey: string) => Promise<void>;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
   onUpdateBrandLogo?: (brand: Brand, logoUrl: string) => Promise<void>;
   onUpdateSeriesLogo?: (brand: Brand, seriesName: string, logoUrl: string) => Promise<void>;
@@ -57,6 +60,8 @@ export function SeriesBrowserView({
   onSelectModel,
   onAddSeries,
   onRemoveSeries,
+  onRenameSeries,
+  onDeleteSection,
   onDeleteBrand,
   onUpdateBrandLogo,
   onUpdateSeriesLogo,
@@ -93,6 +98,10 @@ export function SeriesBrowserView({
   // Inline series models editor
   const [editingSeriesModels, setEditingSeriesModels] = useState<string | null>(null);
   const [seriesModelDraft, setSeriesModelDraft] = useState('');
+
+  // Inline series / section rename editor (works for both named series and GENERAL_SERIES_KEY)
+  const [renamingSeries, setRenamingSeries] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
 
   const brandName = getBrandDisplayName(brand, lang, brand.id);
   const brandModels = sanitizeModelList(brand.models);
@@ -155,15 +164,48 @@ export function SeriesBrowserView({
 
   const handleDeleteSeriesClick = async (e: React.MouseEvent, s: string) => {
     e.stopPropagation();
-    if (!onRemoveSeries) return;
+    const deleter = onDeleteSection ?? (s !== GENERAL_SERIES_KEY ? onRemoveSeries : undefined);
+    if (!deleter) return;
     if (confirmSeriesDelete !== s) {
       setConfirmSeriesDelete(s);
       return;
     }
     setBusy(true);
     try {
-      await onRemoveSeries(brand, s);
+      await deleter(brand, s);
       setConfirmSeriesDelete(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openRenameEditor = (e: React.MouseEvent, key: string) => {
+    e.stopPropagation();
+    if (renamingSeries === key) {
+      setRenamingSeries(null);
+      return;
+    }
+    setRenameDraft(key === GENERAL_SERIES_KEY ? '' : key);
+    setConfirmSeriesDelete(null);
+    setEditingSeriesLogo(null);
+    setEditingSeriesModels(null);
+    setRenamingSeries(key);
+  };
+
+  const handleRenameSubmit = async (e: React.FormEvent, key: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const clean = renameDraft.trim().slice(0, 60);
+    if (!clean || !onRenameSeries) return;
+    if (key !== GENERAL_SERIES_KEY && clean === key) {
+      setRenamingSeries(null);
+      return;
+    }
+    setBusy(true);
+    try {
+      await onRenameSeries(brand, key, clean);
+      setRenamingSeries(null);
+      setRenameDraft('');
     } finally {
       setBusy(false);
     }
@@ -217,6 +259,7 @@ export function SeriesBrowserView({
     setSeriesLogoError(null);
     setConfirmSeriesDelete(null);
     setEditingSeriesModels(null);
+    setRenamingSeries(null);
     setEditingSeriesLogo(s);
   };
 
@@ -229,6 +272,7 @@ export function SeriesBrowserView({
     setSeriesModelDraft('');
     setConfirmSeriesDelete(null);
     setEditingSeriesLogo(null);
+    setRenamingSeries(null);
     setEditingSeriesModels(s);
   };
 
@@ -608,11 +652,9 @@ export function SeriesBrowserView({
           const isConfirming = confirmSeriesDelete === s;
           const isEditingLogo = editingSeriesLogo === s;
           const isEditingModels = editingSeriesModels === s;
+          const isRenaming = renamingSeries === s;
           const hasLogo = Boolean(getSafeSeriesLogoUrl(brand, s));
           const seriesModelsList = getSeriesModels(brand, s);
-          const isStoredOnBrand = (brand.series ?? []).some(
-            (x) => x.trim().toLowerCase() === s.trim().toLowerCase()
-          );
 
           return (
             <div
@@ -676,7 +718,23 @@ export function SeriesBrowserView({
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+                  {isAdmin && onRenameSeries && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => openRenameEditor(e, s)}
+                      title={t('تعديل اسم السلسلة', 'Renommer la série', 'Rename series')}
+                      aria-label={t(`تعديل ${s}`, `Renommer ${s}`, `Rename ${s}`)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+                        isRenaming
+                          ? 'text-[#0b63ce] hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40'
+                          : 'text-slate-300 hover:bg-blue-50 hover:text-[#0b63ce] dark:text-slate-600 dark:hover:bg-blue-950/40 dark:hover:text-blue-400'
+                      }`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   {isAdmin && onAddSeriesModel && (
                     <button
                       type="button"
@@ -709,12 +767,12 @@ export function SeriesBrowserView({
                       <ImageIcon className="h-3.5 w-3.5" />
                     </button>
                   )}
-                  {isAdmin && onRemoveSeries && isStoredOnBrand && (
+                  {isAdmin && (onDeleteSection || onRemoveSeries) && (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={(e) => void handleDeleteSeriesClick(e, s)}
-                      title={t('حذف السلسلة', 'Supprimer la série', 'Remove series')}
+                      title={t('حذف السلسلة وأكوادها', 'Supprimer la série et ses codes', 'Delete series and its codes')}
                       aria-label={t(`حذف السلسلة ${s}`, `Supprimer ${s}`, `Remove ${s}`)}
                       className={`flex h-8 items-center justify-center rounded-lg px-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                         isConfirming
@@ -728,6 +786,41 @@ export function SeriesBrowserView({
                   <ForwardChevron className="h-5 w-5 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />
                 </div>
               </div>
+
+              {isAdmin && isRenaming && onRenameSeries && (
+                <form
+                  onSubmit={(e) => void handleRenameSubmit(e, s)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/50"
+                >
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    placeholder={t('الاسم الجديد للسلسلة', 'Nouveau nom de la série', 'New series name')}
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || !renameDraft.trim()}
+                    className="h-8 shrink-0 rounded-lg bg-[#0b63ce] px-2.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                  >
+                    {t('حفظ', 'OK', 'Save')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRenamingSeries(null);
+                    }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-white dark:border-slate-700 dark:hover:bg-slate-800"
+                    aria-label={t('إغلاق', 'Fermer', 'Close')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              )}
 
               {isAdmin && isEditingModels && onAddSeriesModel && (
                 <div
@@ -880,37 +973,136 @@ export function SeriesBrowserView({
           );
         })}
 
-        {unassignedCount > 0 && (
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onSelectSeries(GENERAL_SERIES_KEY)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onSelectSeries(GENERAL_SERIES_KEY);
-              }
-            }}
-            className="card-elevated group flex min-h-[76px] cursor-pointer items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 px-4 py-3.5 text-start transition-all hover:border-[#0b63ce]/60 hover:bg-[#eff6ff]/35 active:scale-[0.985] dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-blue-500/50"
-          >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 text-slate-600 transition-colors group-hover:bg-[#0b63ce] group-hover:text-white dark:bg-slate-800 dark:text-slate-300">
-              <Layers className="h-5 w-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100">
-                {t('أكواد عامة', 'Codes généraux', 'General codes')}
+        {unassignedCount > 0 && (() => {
+          const isGeneralRenaming = renamingSeries === GENERAL_SERIES_KEY;
+          const isGeneralConfirming = confirmSeriesDelete === GENERAL_SERIES_KEY;
+          return (
+            <div className="card-elevated overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/70 transition-all hover:border-[#0b63ce]/60 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-blue-500/50">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setConfirmSeriesDelete(null);
+                  onSelectSeries(GENERAL_SERIES_KEY);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setConfirmSeriesDelete(null);
+                    onSelectSeries(GENERAL_SERIES_KEY);
+                  }
+                }}
+                className="group flex min-h-[76px] cursor-pointer items-center gap-3.5 px-4 py-3.5 text-start transition-colors hover:bg-[#eff6ff]/35 active:scale-[0.99] dark:hover:bg-blue-950/25"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 text-slate-600 transition-colors group-hover:bg-[#0b63ce] group-hover:text-white dark:bg-slate-800 dark:text-slate-300">
+                  <Layers className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100">
+                    {t('أكواد عامة', 'Codes généraux', 'General codes')}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                    {t(
+                      `${unassignedCount} كود بدون سلسلة محددة`,
+                      `${unassignedCount} code${unassignedCount > 1 ? 's' : ''} sans série`,
+                      `${unassignedCount} code${unassignedCount !== 1 ? 's' : ''} without series`
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+                  {isAdmin && onRenameSeries && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => openRenameEditor(e, GENERAL_SERIES_KEY)}
+                      title={t(
+                        'تسمية أو نقل إلى سلسلة',
+                        'Renommer / déplacer vers une série',
+                        'Rename / move to series'
+                      )}
+                      aria-label={t(
+                        'تسمية الأكواد العامة',
+                        'Renommer les codes généraux',
+                        'Rename general codes'
+                      )}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+                        isGeneralRenaming
+                          ? 'text-[#0b63ce] hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40'
+                          : 'text-slate-400 hover:bg-blue-50 hover:text-[#0b63ce] dark:text-slate-500 dark:hover:bg-blue-950/40 dark:hover:text-blue-400'
+                      }`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {isAdmin && onDeleteSection && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => void handleDeleteSeriesClick(e, GENERAL_SERIES_KEY)}
+                      title={t(
+                        'حذف / إخفاء جميع الأكواد العامة',
+                        'Supprimer / masquer les codes généraux',
+                        'Delete / hide general codes'
+                      )}
+                      aria-label={t(
+                        'حذف الأكواد العامة',
+                        'Supprimer les codes généraux',
+                        'Delete general codes'
+                      )}
+                      className={`flex h-8 items-center justify-center rounded-lg px-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                        isGeneralConfirming
+                          ? 'bg-red-600 text-white'
+                          : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:text-slate-500 dark:hover:bg-red-950/40 dark:hover:text-red-400'
+                      }`}
+                    >
+                      {isGeneralConfirming ? t('تأكيد', 'OK', 'OK') : <Trash2 className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
+                  <ForwardChevron className="h-5 w-5 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />
+                </div>
               </div>
-              <div className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                {t(
-                  `${unassignedCount} كود بدون سلسلة محددة`,
-                  `${unassignedCount} code${unassignedCount > 1 ? 's' : ''} sans série`,
-                  `${unassignedCount} code${unassignedCount !== 1 ? 's' : ''} without series`
-                )}
-              </div>
+
+              {isAdmin && isGeneralRenaming && onRenameSeries && (
+                <form
+                  onSubmit={(e) => void handleRenameSubmit(e, GENERAL_SERIES_KEY)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 border-t border-slate-200/80 bg-white/80 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/80"
+                >
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    placeholder={t(
+                      'اسم السلسلة لنقل الأكواد العامة إليها...',
+                      'Nom de la série cible...',
+                      'Target series name...'
+                    )}
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || !renameDraft.trim()}
+                    className="h-8 shrink-0 rounded-lg bg-[#0b63ce] px-2.5 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                  >
+                    {t('حفظ', 'OK', 'Save')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRenamingSeries(null);
+                    }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                    aria-label={t('إغلاق', 'Fermer', 'Close')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              )}
             </div>
-            <ForwardChevron className="h-5 w-5 text-slate-300 transition-transform group-hover:text-[#0b63ce] dark:text-slate-600 dark:group-hover:text-blue-400" />
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

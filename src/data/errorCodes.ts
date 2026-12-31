@@ -8,12 +8,14 @@ import {
 } from './mideaCondorReferenceData';
 import { GREE_INVERTER_CODES, NARDI_INVERTER_CODES } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_CODES } from './mideaArmoireCodes';
+import { GEANT_ARTICO_CODES } from './geantArticoCodes';
 
 export const ERROR_CODES: ErrorCode[] = [
   ...CONDOR_ALPHA_CLASSIC_CODES,
   ...CONDOR_ALPHA_CODES,
   ...MIDEA_INV_CLASSIC_CODES,
   ...MIDEA_INVERTER_CODES,
+  ...GEANT_ARTICO_CODES,
   ...GREE_INVERTER_CODES,
   ...NARDI_INVERTER_CODES,
   ...MIDEA_ARMOIRE_CODES,
