@@ -96,6 +96,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { BrandBrowserBar, BrandLogo, SeriesLogo, getSystemTypeLabel } from './components/BrandBrowserBar';
 import { SeriesBrowserView, GENERAL_SERIES_KEY } from './components/SeriesBrowserView';
+import { MideaArmoireOutdoorTable } from './components/MideaArmoireOutdoorTable';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -3746,6 +3747,10 @@ export default function App() {
                     </div>
                   </>
                 )}
+
+                {brandFilter === 'midea' &&
+                  seriesFilter.trim().toLowerCase() === 'armoire midea' &&
+                  !onlyBookmarks && <MideaArmoireOutdoorTable lang={lang} />}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">

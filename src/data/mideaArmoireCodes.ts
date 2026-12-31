@@ -7,7 +7,6 @@ export interface MideaArmoireLocaleEntry {
   checkSteps?: string[];
   safetyNote?: string;
   commonPart?: string;
-  ledBlink?: string;
   measurements?: MeasurementCheck[];
 }
 
@@ -53,16 +52,12 @@ const NTC_10K_MEASUREMENTS_EN: MeasurementCheck[] = [
 ];
 
 interface RawMideaArmoireEntry {
-  id?: string;
   code: string;
   model?: string;
   category: FaultCategory;
   componentId: AcComponentId;
   severity: 'critical' | 'warning' | 'info';
   isStatus?: boolean;
-  ledBlinkAr?: string;
-  ledBlinkFr?: string;
-  ledBlinkEn?: string;
   titleAr: string;
   summaryAr: string;
   causesAr: string[];
@@ -838,555 +833,108 @@ const RAW_ENTRIES: RawMideaArmoireEntry[] = [
     stepsEn: ['Wait for the automatic defrost cycle to finish (typically 5–12 minutes).'],
     partEn: 'Normal operation (no part)',
   },
-  // --- Outdoor Unit PCB LED Error Indicators (LED1 / LED2 / LED3) ---
+];
+
+export type OutdoorLedState = 'FLASH' | 'OFF';
+
+export interface MideaOutdoorLedRow {
+  no: number;
+  led1: OutdoorLedState;
+  led2: OutdoorLedState;
+  led3: OutdoorLedState;
+  errorFr: string;
+  errorAr: string;
+  errorEn: string;
+  indoorCode?: string;
+}
+
+export const MIDEA_ARMOIRE_OUTDOOR_LED_TABLE: MideaOutdoorLedRow[] = [
   {
-    id: 'midea-arm-odu-l1-seq',
-    code: 'ODU-L1',
-    model: '48K, 60K (ODU 3Ph)',
-    category: 'electrical',
-    componentId: 'outdoor_pcb',
-    severity: 'critical',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 وميض | LED2 منطفئ | LED3 منطفئ',
-    ledBlinkFr: 'Unité ext. : LED1 CLIGNOTE | LED2 ÉTEINTE | LED3 ÉTEINTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 FLASH | LED2 OFF | LED3 OFF',
-    titleAr: 'الوحدة الخارجية — خطأ ترتيب الفازات (Phase Sequence Error)',
-    summaryAr: 'يشير وميض LED1 وحده (مع انطفاء LED2 وLED3) على اللوحة الخارجية إلى انعكاس ترتيب الأطوار A-B-C (يقابل E14 على الوحدة الداخلية). ملاحظة: نفس نمط الوميض يشترك مع عطل فقدان الفازة A أو B.',
-    causesAr: [
-      'عكس ترتيب فازتين في تغذية XT1 (A-B-C-N).',
-      'نفس نمط الوميض قد يدل أيضاً على فقدان الفازة A أو B.',
-      'عطل في اللوحة الرئيسية للوحدة الخارجية (Main Control Board).',
-    ],
-    stepsAr: [
-      'افصل القاطع الرئيسي واعكس ترتيب سلكين من أسلاك التغذية الثلاثية على الطرف XT1.',
-      'قِس الجهد بين الفازات الثلاث (380–420V AC) للتأكد من عدم فقدان الفازة A أو B.',
-      'أعد التشغيل؛ إذا استمر وميض LED1 رغم صحة التغذية والترتيب، استبدل اللوحة الخارجية.',
-    ],
-    partAr: 'تصحيح ترتيب الفازات / اللوحة الخارجية',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED1 وميض • LED2/LED3 منطفئان', tool: 'اللوحة الخارجية' },
-      { label: 'جهد التغذية 3 فاز (XT1)', expectedValue: '380 – 420 V AC (A/B/C)', tool: 'ملتيميتر (AC V)' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'E14', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Erreur d’ordre des phases',
-    summaryFr: 'LED1 clignotante seule (LED2 et LED3 éteintes) sur la carte extérieure indique une inversion de phases A-B-C (code intérieur E14). Même code LED partagé avec l’absence de phase A ou B.',
-    causesFr: [
-      'Inversion de deux phases sur le bornier d’alimentation XT1 (A-B-C-N).',
-      'Même motif LED possible en cas de perte de phase A ou B.',
-      'Carte principale extérieure (Main Control Board) défectueuse.',
-    ],
-    stepsFr: [
-      'Couper le courant puis inverser deux fils de phase sur le bornier XT1.',
-      'Mesurer les trois tensions composées (380–420 V AC) pour écarter une perte de phase A ou B.',
-      'Remettre sous tension ; si LED1 clignote encore, remplacer la carte extérieure.',
-    ],
-    partFr: 'Ordre des phases / carte extérieure',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED1 clignote • LED2/LED3 éteintes', tool: 'Carte extérieure' },
-      { label: 'Tension triphasée (XT1)', expectedValue: '380 – 420 V AC (A/B/C)', tool: 'Multimètre (AC V)' },
-      { label: 'Code intérieur correspondant', expectedValue: 'E14', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — Phase sequence error',
-    summaryEn: 'LED1 flashing alone (LED2 & LED3 off) on the outdoor PCB indicates reversed A-B-C phase sequence (matches indoor E14). Note: shares the same LED pattern as lack of phase A or B.',
-    causesEn: [
-      'Two supply phase wires swapped at terminal block XT1 (A-B-C-N).',
-      'Same LED pattern can also indicate missing phase A or B.',
-      'Defective outdoor main control board.',
-    ],
-    stepsEn: [
-      'Power off and swap two incoming supply phases at XT1.',
-      'Measure all 3-phase voltages (380–420V AC) to rule out missing phase A or B.',
-      'Power back on; if LED1 keeps flashing with correct phase order, replace outdoor PCB.',
-    ],
-    partEn: 'Phase order correction / outdoor PCB',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED1 FLASH • LED2/LED3 OFF', tool: 'Outdoor PCB' },
-      { label: '3-phase voltage (XT1)', expectedValue: '380 – 420 V AC (A/B/C)', tool: 'Multimeter (AC V)' },
-      { label: 'Matching indoor code', expectedValue: 'E14', tool: 'Indoor display' },
-    ],
+    no: 1,
+    errorFr: 'Désordre ou manque de phase (A, B)',
+    errorAr: 'خطأ ترتيب الفازات أو فقدان الفازة (A, B)',
+    errorEn: 'Phase sequence error or lack of phase (A, B)',
+    led1: 'FLASH',
+    led2: 'OFF',
+    led3: 'OFF',
+    indoorCode: 'E13 / E14',
   },
   {
-    id: 'midea-arm-odu-l1-phase-ab',
-    code: 'ODU-L1B',
-    model: '48K, 60K (ODU 3Ph)',
-    category: 'electrical',
-    componentId: 'outdoor_pcb',
-    severity: 'critical',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 وميض | LED2 منطفئ | LED3 منطفئ',
-    ledBlinkFr: 'Unité ext. : LED1 CLIGNOTE | LED2 ÉTEINTE | LED3 ÉTEINTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 FLASH | LED2 OFF | LED3 OFF',
-    titleAr: 'الوحدة الخارجية — فقدان الفازة (A أو B)',
-    summaryAr: 'انقطاع الطور A أو B في التغذية ثلاثية الطور على الوحدة الخارجية (يقابل E13 بالداخل). نفس إشارة وميض LED1 المستخدمة لخطأ ترتيب الفازات.',
-    causesAr: [
-      'فقدان الفازة A أو B من المصدر الكهربائي أو القاطع.',
-      'ارتخاء أو انقطاع أحد الأسلاك على الطرف XT1.',
-      'تلف محول التغذية أو اللوحة الخارجية.',
-    ],
-    stepsAr: [
-      'افحص الجهد بين A-B وB-C وA-C على الطرف XT1 (يجب 380–420V AC).',
-      'تحقق من سلامة القاطع، الكونتاكتور KM1، وإحكام شد أسلاك XT1.',
-      'إذا كانت الفازات الثلاث متوازنة وسليمة، تأكد من ترتيب الفازات أو استبدل اللوحة الخارجية.',
-    ],
-    partAr: 'مصدر التغذية 3 فاز / القاطع / الكونتاكتور KM1 / اللوحة الخارجية',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED1 وميض • LED2/LED3 منطفئان', tool: 'اللوحة الخارجية' },
-      { label: 'الجهد بين الأطوار (XT1)', expectedValue: '380 – 420 V AC', tool: 'ملتيميتر (AC V)' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'E13', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Absence de phase (A ou B)',
-    summaryFr: 'Perte de la phase A ou B sur l’alimentation triphasée de l’unité extérieure (code intérieur E13). Partage le même clignotement LED1 que l’erreur d’ordre des phases.',
-    causesFr: [
-      'Absence de phase A ou B au réseau ou au disjoncteur.',
-      'Faux contact ou fil coupé sur le bornier XT1.',
-      'Carte principale extérieure défectueuse.',
-    ],
-    stepsFr: [
-      'Mesurer A-B, B-C et A-C sur le bornier XT1 (380–420 V AC).',
-      'Vérifier le disjoncteur, le contacteur KM1 et le serrage des bornes XT1.',
-      'Si les 3 phases sont présentes et équilibrées, vérifier l’ordre ou remplacer la carte ext.',
-    ],
-    partFr: 'Alimentation triphasée / disjoncteur / KM1 / carte ext.',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED1 clignote • LED2/LED3 éteintes', tool: 'Carte extérieure' },
-      { label: 'Tension entre phases (XT1)', expectedValue: '380 – 420 V AC', tool: 'Multimètre (AC V)' },
-      { label: 'Code intérieur correspondant', expectedValue: 'E13', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — Lack of phase (A, B)',
-    summaryEn: 'Missing phase A or B on the outdoor 3-phase supply (matches indoor E13). Shares the same LED1 flashing pattern as phase sequence error.',
-    causesEn: [
-      'Missing phase A or B from breaker or main supply.',
-      'Loose or open conductor at terminal block XT1.',
-      'Faulty outdoor main control board.',
-    ],
-    stepsEn: [
-      'Measure A-B, B-C, and A-C at terminal XT1 (380–420V AC).',
-      'Check main breaker, contactor KM1, and wire tightness at XT1.',
-      'If all 3 phases are balanced, check phase order or replace outdoor PCB.',
-    ],
-    partEn: '3-phase supply / breaker / KM1 contactor / outdoor PCB',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED1 FLASH • LED2/LED3 OFF', tool: 'Outdoor PCB' },
-      { label: 'Phase-to-phase (XT1)', expectedValue: '380 – 420 V AC', tool: 'Multimeter (AC V)' },
-      { label: 'Matching indoor code', expectedValue: 'E13', tool: 'Indoor display' },
-    ],
+    no: 2,
+    errorFr: 'Manque de phase C',
+    errorAr: 'فقدان الفازة C',
+    errorEn: 'Lack of phase C',
+    led1: 'OFF',
+    led2: 'OFF',
+    led3: 'OFF',
+    indoorCode: 'E13',
   },
   {
-    id: 'midea-arm-odu-off-phase-c',
-    code: 'ODU-OFF',
-    model: '48K, 60K (ODU 3Ph)',
-    category: 'electrical',
-    componentId: 'outdoor_pcb',
-    severity: 'critical',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 منطفئ | LED2 منطفئ | LED3 منطفئ',
-    ledBlinkFr: 'Unité ext. : LED1 ÉTEINTE | LED2 ÉTEINTE | LED3 ÉTEINTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 OFF | LED2 OFF | LED3 OFF',
-    titleAr: 'الوحدة الخارجية — فقدان الفازة (C) أو انقطاع تغذية اللوحة',
-    summaryAr: 'انطفاء جميع الليدات (LED1 وLED2 وLED3 معاً) يشير على ملصق الوحدة الخارجية إلى فقدان الفازة C (لأن تغذية اللوحة/المحول T5 تعتمد عليها) أو انقطاع التغذية عن اللوحة (يقابل E13).',
-    causesAr: [
-      'انقطاع الفازة C على الطرف XT1 أو القاطع الرئيسي.',
-      'فقدان الحيادي (N) أو تلف محول التغذية T5 / فيوز اللوحة الخارجية.',
-      'تلف اللوحة الرئيسية الخارجية.',
-    ],
-    stepsAr: [
-      'قِس جهد التغذية على الطرف XT1 (بين C وN وبين جميع الأطوار A/B/C: 380–420V AC).',
-      'افحص محول اللوحة T5 ومقابس التغذية (CN203 / CN208) على اللوحة الخارجية.',
-      'تحقق من سلامة فيوز اللوحة؛ وإذا وصل الجهد للمحول وبقيت الليدات مطفأة استبدل اللوحة أو المحول.',
-    ],
-    partAr: 'الفازة C / المحول T5 / فيوز أو اللوحة الخارجية',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED1 / LED2 / LED3 جميعها منطفئة', tool: 'اللوحة الخارجية' },
-      { label: 'الجهد بين الأطوار والحيادي', expectedValue: '380–420V (طور-طور) / 220–240V (C-N)', tool: 'ملتيميتر (AC V)' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'E13', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Absence de phase (C)',
-    summaryFr: 'Toutes les LEDs éteintes (LED1, LED2 et LED3 OFF) sur la carte extérieure indiquent la perte de la phase C (ou une perte d’alimentation vers le transformateur T5 / carte ext. ; code intérieur E13).',
-    causesFr: [
-      'Absence de la phase C sur le bornier XT1 ou le disjoncteur.',
-      'Neutre (N) absent, fusible fondu ou transformateur T5 défectueux.',
-      'Carte principale extérieure défectueuse.',
-    ],
-    stepsFr: [
-      'Mesurer la tension sur XT1 entre C-N (220–240 V) et entre phases A/B/C (380–420 V AC).',
-      'Contrôler le transformateur T5 et les connecteurs d’alimentation (CN203 / CN208).',
-      'Vérifier le fusible ; si la tension arrive et que tout reste éteint, remplacer T5 ou la carte.',
-    ],
-    partFr: 'Phase C / transformateur T5 / fusible ou carte ext.',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED1 / LED2 / LED3 toutes éteintes', tool: 'Carte extérieure' },
-      { label: 'Tension alimentation', expectedValue: '380–420 V (P-P) / 220–240 V (C-N)', tool: 'Multimètre (AC V)' },
-      { label: 'Code intérieur correspondant', expectedValue: 'E13', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — Lack of phase (C)',
-    summaryEn: 'All LEDs off (LED1, LED2 & LED3 OFF) on the outdoor PCB indicates missing phase C (or no power to transformer T5 / outdoor board; matches indoor E13).',
-    causesEn: [
-      'Missing phase C at terminal XT1 or main breaker.',
-      'Missing neutral (N), blown fuse, or defective transformer T5.',
-      'Failed outdoor main control board.',
-    ],
-    stepsEn: [
-      'Measure voltage at XT1: C-N (220–240V AC) and phase-to-phase A/B/C (380–420V AC).',
-      'Inspect transformer T5 and board power sockets (CN203 / CN208).',
-      'Check PCB fuse; if power reaches T5 and all LEDs remain off, replace T5 or PCB.',
-    ],
-    partEn: 'Phase C / transformer T5 / fuse or outdoor PCB',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED1 / LED2 / LED3 all OFF', tool: 'Outdoor PCB' },
-      { label: 'Supply voltage', expectedValue: '380–420V (P-P) / 220–240V (C-N)', tool: 'Multimeter (AC V)' },
-      { label: 'Matching indoor code', expectedValue: 'E13', tool: 'Indoor display' },
-    ],
+    no: 3,
+    errorFr: 'Protection contre une basse pression',
+    errorAr: 'حماية ضد الضغط المنخفض',
+    errorEn: 'Low pressure protection',
+    led1: 'FLASH',
+    led2: 'FLASH',
+    led3: 'OFF',
+    indoorCode: 'P10 / E10',
   },
   {
-    id: 'midea-arm-odu-l12-lp',
-    code: 'ODU-L12',
-    model: '36K, 48K, 60K (ODU)',
-    category: 'refrigerant',
-    componentId: 'refrigerant_pipes',
-    severity: 'warning',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 وميض | LED2 وميض | LED3 منطفئ',
-    ledBlinkFr: 'Unité ext. : LED1 CLIGNOTE | LED2 CLIGNOTE | LED3 ÉTEINTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 FLASH | LED2 FLASH | LED3 OFF',
-    titleAr: 'الوحدة الخارجية — حماية الضغط المنخفض (LP Protection)',
-    summaryAr: 'وميض LED1 وLED2 مع انطفاء LED3 يدل على فتح مفتاح الضغط المنخفض (H/L-PRO). يقابل P10 (ويتكرر ليصبح E10 عند 5 مرات في الساعة؛ العتبة < 0.14 MPa / 1.4 bar).',
-    causesAr: [
-      'نقص أو تسريب في غاز التبريد.',
-      'ارتخاء أسلاك أو تلف مفتاح الضغط المنخفض (H/L-PRO).',
-      'اتساخ الفلاتر/المبخر أو انسداد دائرة الفريون.',
-    ],
-    stepsAr: [
-      'افحص أسلاك واستمرارية مفتاح الضغط المنخفض H/L-PRO (طبيعياً مغلق).',
-      'قِس ضغط السحب بالمانيفولد (الفتح تحت 0.14 MPa / 1.4 bar).',
-      'ابحث عن تسريب غاز التبريد وأصلحه ثم أعد الشحن، أو نظف المبخر والفلاتر.',
-    ],
-    partAr: 'مفتاح الضغط H/L-PRO / إصلاح تسريب / شحنة فريون',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED1 وLED2 وميض • LED3 منطفئ', tool: 'اللوحة الخارجية' },
-      { label: 'عتبة فتح مفتاح LP', expectedValue: '< 0.14 MPa (1.4 bar)', tool: 'مانيفولد' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'P10 / E10', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Protection basse pression',
-    summaryFr: 'LED1 et LED2 clignotantes (LED3 éteinte) signalent l’ouverture du pressostat basse pression (H/L-PRO). Correspond à P10 (ou E10 après 5 occurrences en 1 h ; seuil < 0,14 MPa / 1,4 bar).',
-    causesFr: [
-      'Fuite ou manque de fluide frigorigène.',
-      'Faux contact ou défaut du pressostat BP (H/L-PRO).',
-      'Filtres/évaporateur encrassés ou bouchage du circuit.',
-    ],
-    stepsFr: [
-      'Contrôler le câblage et la continuité du pressostat BP H/L-PRO (fermé au repos).',
-      'Mesurer la pression d’aspiration au manifold (coupure < 0,14 MPa / 1,4 bar).',
-      'Rechercher et réparer toute fuite puis recharger ; nettoyer filtres/évaporateur.',
-    ],
-    partFr: 'Pressostat H/L-PRO / réparation fuite / charge fluide',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED1 & LED2 clignotent • LED3 éteinte', tool: 'Carte extérieure' },
-      { label: 'Ouverture pressostat BP', expectedValue: '< 0,14 MPa (1,4 bar)', tool: 'Manifold' },
-      { label: 'Code intérieur correspondant', expectedValue: 'P10 / E10', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — Protection of low pressure',
-    summaryEn: 'LED1 and LED2 flashing (LED3 off) indicates the low-pressure switch (H/L-PRO) has opened. Matches indoor P10 (locks into E10 after 5 times in 1 hour; trip < 0.14 MPa / 1.4 bar).',
-    causesEn: [
-      'Refrigerant leakage or low charge.',
-      'Loose wires or defective LP pressure switch (H/L-PRO).',
-      'Dirty evaporator/filters or system blockage.',
-    ],
-    stepsEn: [
-      'Check H/L-PRO LP switch wiring and continuity (normally closed).',
-      'Measure suction pressure with manifold (opens below 0.14 MPa / 1.4 bar).',
-      'Leak test, repair and recharge refrigerant; clean filters/evaporator.',
-    ],
-    partEn: 'H/L-PRO switch / leak repair / refrigerant charge',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED1 & LED2 FLASH • LED3 OFF', tool: 'Outdoor PCB' },
-      { label: 'LP switch trip', expectedValue: '< 0.14 MPa (1.4 bar)', tool: 'Manifold' },
-      { label: 'Matching indoor code', expectedValue: 'P10 / E10', tool: 'Indoor display' },
-    ],
+    no: 4,
+    errorFr: 'Surcharge de courant',
+    errorAr: 'زيادة حمل التيار',
+    errorEn: 'Current overload protection',
+    led1: 'OFF',
+    led2: 'OFF',
+    led3: 'FLASH',
+    indoorCode: 'P12',
   },
   {
-    id: 'midea-arm-odu-l3-overload',
-    code: 'ODU-L3',
-    model: '36K, 48K, 60K (ODU)',
-    category: 'electrical',
-    componentId: 'compressor',
-    severity: 'critical',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 منطفئ | LED2 منطفئ | LED3 وميض',
-    ledBlinkFr: 'Unité ext. : LED1 ÉTEINTE | LED2 ÉTEINTE | LED3 CLIGNOTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 OFF | LED2 OFF | LED3 FLASH',
-    titleAr: 'الوحدة الخارجية — حماية زيادة حمل التيار (Overload Current)',
-    summaryAr: 'وميض LED3 وحده (مع انطفاء LED1 وLED2) يدل على رصد زيادة تيار الضاغط عبر حساس التيار CT1 (يقابل P12 على الوحدة الداخلية).',
-    causesAr: [
-      'انخفاض جهد التغذية أو عدم توازن الفازات.',
-      'عطل المروحة الخارجية (FAN1 / FAN2 أو المكثفات CAP3 / CAP4) مما يرفع الضغط والتيار.',
-      'عطل الضاغط COMP أو الكونتاكتور KM1 أو حساس التيار CT1.',
-      'انسداد الكابلري أو وجود هواء/زيادة شحنة في الدائرة.',
-    ],
-    stepsAr: [
-      'قِس الجهد والتيار المسحوب بالبنس أمبيرميتر وقارنه بالقيمة الاسمية.',
-      'افحص عمل مروحتي المكثف (FAN1/FAN2) والمكثفين (CAP3/CAP4) ونظافة المكثف.',
-      'افحص حساس التيار CT1 وتوصيله باللوحة الخارجية والكونتاكتور KM1.',
-      'افحص مقاومة ملفات الضاغط وضغط الطرد؛ وتحقق من عدم وجود انسداد أو زيادة شحنة.',
-    ],
-    partAr: 'مروحة خارجية / مكثف CAP3-CAP4 / حساس CT1 / ضاغط',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED3 وميض • LED1/LED2 منطفئان', tool: 'اللوحة الخارجية' },
-      { label: 'كاشف التيار على اللوحة', expectedValue: 'CT1', tool: 'بنس أمبيرميتر' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'P12', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Protection surcharge courant',
-    summaryFr: 'LED3 clignotante seule (LED1 et LED2 éteintes) signale une surintensité détectée par le capteur de courant CT1 (correspond à P12 sur l’unité intérieure).',
-    causesFr: [
-      'Tension d’alimentation trop basse ou déséquilibrée.',
-      'Panne ventilateur extérieur (FAN1/FAN2 ou condensateurs CAP3/CAP4).',
-      'Compresseur COMP bloqué/fatigué, contacteur KM1 ou capteur CT1 défectueux.',
-      'Capillaire bouché, surcharge ou air dans le circuit.',
-    ],
-    stepsFr: [
-      'Mesurer tension et intensité à la pince ampèremétrique.',
-      'Contrôler FAN1/FAN2, CAP3/CAP4 et la propreté du condenseur.',
-      'Vérifier le capteur de courant CT1 et le contacteur KM1.',
-      'Vérifier les enroulements du compresseur et la haute pression.',
-    ],
-    partFr: 'Ventilateur ext. / CAP3-CAP4 / CT1 / compresseur',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED3 clignote • LED1/LED2 éteintes', tool: 'Carte extérieure' },
-      { label: 'Détecteur de courant', expectedValue: 'CT1', tool: 'Pince ampèremétrique' },
-      { label: 'Code intérieur correspondant', expectedValue: 'P12', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — Overload current protection',
-    summaryEn: 'LED3 flashing alone (LED1 & LED2 off) indicates over-current detected via CT1 current sensor (matches indoor P12).',
-    causesEn: [
-      'Low or unbalanced supply voltage.',
-      'Defective outdoor fan (FAN1/FAN2 or capacitors CAP3/CAP4).',
-      'Faulty compressor COMP, contactor KM1, or CT1 current sensor.',
-      'Blocked capillary, overcharge, or air in refrigerant circuit.',
-    ],
-    stepsEn: [
-      'Measure supply voltage and running current with a clamp meter.',
-      'Check FAN1/FAN2, CAP3/CAP4, and outdoor condenser cleanliness.',
-      'Inspect CT1 current detector wiring and contactor KM1.',
-      'Check compressor winding resistance and discharge pressure.',
-    ],
-    partEn: 'Outdoor fan / CAP3-CAP4 / CT1 / compressor',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED3 FLASH • LED1/LED2 OFF', tool: 'Outdoor PCB' },
-      { label: 'Current detector', expectedValue: 'CT1', tool: 'Clamp meter' },
-      { label: 'Matching indoor code', expectedValue: 'P12', tool: 'Indoor display' },
-    ],
+    no: 5,
+    errorFr: 'Panne de communication',
+    errorAr: 'عطل اتصال بين الوحدتين',
+    errorEn: 'Communication malfunction',
+    led1: 'FLASH',
+    led2: 'OFF',
+    led3: 'FLASH',
+    indoorCode: 'E5',
   },
   {
-    id: 'midea-arm-odu-l23-t3',
-    code: 'ODU-L23',
-    model: '36K, 48K, 60K (ODU)',
-    category: 'sensors',
-    componentId: 'cond_sensor',
-    severity: 'warning',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 منطفئ | LED2 وميض | LED3 وميض',
-    ledBlinkFr: 'Unité ext. : LED1 ÉTEINTE | LED2 CLIGNOTE | LED3 CLIGNOTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 OFF | LED2 FLASH | LED3 FLASH',
-    titleAr: 'الوحدة الخارجية — قطع أو قصر حساس ملف المكثف (T3 / RT3)',
-    summaryAr: 'وميض LED2 وLED3 مع انطفاء LED1 يدل على انقطاع أو قصر حساس حرارة ملف المكثف الخارجي T3 (المسمى RT3 على مخطط الوحدة الخارجية، NTC 10kΩ عند 25°م؛ يقابل E3).',
-    causesAr: [
-      'فصل أو تلف أسلاك/فيشة الحساس RT3 (T3) على اللوحة الخارجية.',
-      'تلف حساس RT3 أو انحراف مقاومته.',
-      'عطل في دائرة قراءة الحساس باللوحة الخارجية.',
-    ],
-    stepsAr: [
-      'افحص فيشة وتوصيل حساس RT3 (T3) على اللوحة الخارجية.',
-      'قِس مقاومة الحساس بالأوم وقارنها بجدول Appendix 1 (10kΩ عند 25°م).',
-      'إذا كانت المقاومة خارج النطاق استبدل حساس T3؛ وإن كانت سليمة استبدل اللوحة الخارجية.',
-    ],
-    partAr: 'حساس المكثف RT3 / T3 (NTC 10kΩ)',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED2 وLED3 وميض • LED1 منطفئ', tool: 'اللوحة الخارجية' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'E3', tool: 'الشاشة الداخلية' },
-      ...NTC_10K_MEASUREMENTS_AR.slice(0, 5),
-    ],
-    titleFr: 'Unité extérieure — Sonde condenseur T3 (RT3) coupée ou en court-circuit',
-    summaryFr: 'LED2 et LED3 clignotantes (LED1 éteinte) signalent un circuit ouvert ou court-circuit sur la sonde condenseur T3 (repérée RT3 sur le schéma extérieur, 10 kΩ à 25 °C ; code intérieur E3).',
-    causesFr: [
-      'Connecteur ou fil de la sonde RT3 (T3) débranché ou abîmé.',
-      'Sonde RT3 défectueuse.',
-      'Défaut de la carte électronique extérieure.',
-    ],
-    stepsFr: [
-      'Vérifier la connexion de la sonde RT3 (T3) sur la carte extérieure.',
-      'Mesurer sa résistance selon l’Annexe 1 (10 kΩ à 25 °C).',
-      'Remplacer la sonde si hors tolérance ; sinon remplacer la carte extérieure.',
-    ],
-    partFr: 'Sonde condenseur RT3 / T3 (NTC 10 kΩ)',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED2 & LED3 clignotent • LED1 éteinte', tool: 'Carte extérieure' },
-      { label: 'Code intérieur correspondant', expectedValue: 'E3', tool: 'Afficheur int.' },
-      ...NTC_10K_MEASUREMENTS_FR.slice(0, 5),
-    ],
-    titleEn: 'Outdoor unit — Condenser coil sensor T3 (RT3) open or short circuit',
-    summaryEn: 'LED2 and LED3 flashing (LED1 off) indicates an open or short circuit on condenser coil sensor T3 (labeled RT3 on outdoor wiring diagram, 10 kΩ at 25°C; matches indoor E3).',
-    causesEn: [
-      'Loose or damaged RT3 (T3) sensor wiring or connector.',
-      'Defective RT3 sensor.',
-      'Faulty outdoor PCB sensing circuit.',
-    ],
-    stepsEn: [
-      'Check RT3 (T3) connector on the outdoor main board.',
-      'Measure resistance against Appendix 1 (10 kΩ at 25°C).',
-      'Replace T3 sensor if abnormal; otherwise replace outdoor PCB.',
-    ],
-    partEn: 'Condenser sensor RT3 / T3 (NTC 10 kΩ)',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED2 & LED3 FLASH • LED1 OFF', tool: 'Outdoor PCB' },
-      { label: 'Matching indoor code', expectedValue: 'E3', tool: 'Indoor display' },
-      ...NTC_10K_MEASUREMENTS_EN.slice(0, 5),
-    ],
+    no: 6,
+    errorFr: 'Circuit ouvert ou court-circuit de T3',
+    errorAr: 'دائرة مفتوحة أو قصر في حساس T3',
+    errorEn: 'Open or short circuit of T3 sensor',
+    led1: 'OFF',
+    led2: 'FLASH',
+    led3: 'FLASH',
+    indoorCode: 'E3',
   },
   {
-    id: 'midea-arm-odu-l2-t4-tp-hp',
-    code: 'ODU-L2',
-    model: '36K, 48K, 60K (ODU)',
-    category: 'refrigerant',
-    componentId: 'cond_sensor',
-    severity: 'critical',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 منطفئ | LED2 وميض | LED3 منطفئ',
-    ledBlinkFr: 'Unité ext. : LED1 ÉTEINTE | LED2 CLIGNOTE | LED3 ÉTEINTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 OFF | LED2 FLASH | LED3 OFF',
-    titleAr: 'الوحدة الخارجية — عطل حساس T4 أو Tp أو حماية الضغط العالي (HP)',
-    summaryAr: 'وميض LED2 وحده (مع انطفاء LED1 وLED3) يشترك بين ثلاث حالات على الوحدة الخارجية: (1) قطع/قصر حساس الجو الخارجي T4/RT4 (10kΩ@25°م — E4)، (2) قطع حساس طرد الضاغط Tp (5kΩ@90°م — P7)، (3) فتح مفتاح الضغط العالي H/L-PRO (> 4.9 MPa — P11).',
-    causesAr: [
-      'قطع أو قصر حساس الحرارة الخارجية RT4 (T4).',
-      'انقطاع أو تلف حساس حرارة طرد الضاغط Tp أو مفتاح الحماية الحرارية K1.',
-      'فتح مفتاح الضغط العالي (H/L-PRO) بسبب اتساخ المكثف، عطل المروحة، زيادة الشحنة، أو هواء بالدائرة.',
-    ],
-    stepsAr: [
-      'افحص أي كود يظهر على الوحدة الداخلية لتحديد السبب بدقة (E4 = T4، P7 = Tp، P11 = HP).',
-      'قِس مقاومة حساس RT4 (10kΩ عند 25°م) وحساس الطرد Tp (54.09kΩ عند 25°م / 5kΩ عند 90°م).',
-      'افحص استمرارية مفتاح الضغط العالي H/L-PRO ومفتاح K1 وقِس ضغط الطرد (الفصل > 4.9 MPa / الإعادة < 3.8 MPa).',
-      'نظف المكثف وتأكد من عمل مروحتي المكثف FAN1/FAN2.',
-    ],
-    partAr: 'حساس RT4 (10kΩ) / حساس Tp (5kΩ@90°م) / مفتاح HP (H/L-PRO)',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED2 وميض • LED1/LED3 منطفئان', tool: 'اللوحة الخارجية' },
-      { label: 'مقاومة RT4 (T4) عند 25°م', expectedValue: '10.00 kΩ', tool: 'ملتيميتر (Ω)' },
-      { label: 'مقاومة Tp عند 25°م / 90°م', expectedValue: '54.09 kΩ / 5.0 kΩ ±5%', tool: 'ملتيميتر (Ω)' },
-      { label: 'فتح / إعادة مفتاح HP', expectedValue: '> 4.9 MPa / < 3.8 MPa', tool: 'مانيفولد' },
-      { label: 'الرموز المقابلة بالداخل', expectedValue: 'E4 / P7 / P11', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Défaut sonde T4, sonde Tp ou protection haute pression',
-    summaryFr: 'LED2 clignotante seule (LED1 et LED3 éteintes) regroupe 3 défauts : (1) sonde extérieure T4/RT4 coupée ou en court-circuit (E4), (2) sonde de refoulement Tp coupée (P7), (3) protection haute pression H/L-PRO (> 4,9 MPa — P11).',
-    causesFr: [
-      'Sonde de température extérieure RT4 (T4) coupée ou en court-circuit.',
-      'Sonde de refoulement Tp coupée ou sécurité thermique K1 ouverte.',
-      'Pressostat HP (H/L-PRO) déclenché : condenseur sale, ventilateur HS, surcharge ou air.',
-    ],
-    stepsFr: [
-      'Consulter le code affiché sur l’unité intérieure pour cibler le défaut (E4 / P7 / P11).',
-      'Mesurer RT4 (10 kΩ à 25 °C) et Tp (54,09 kΩ à 25 °C / 5 kΩ à 90 °C).',
-      'Tester la continuité du pressostat HP (H/L-PRO) et la haute pression (coupure 4,9 MPa / reprise 3,8 MPa).',
-      'Nettoyer le condenseur et vérifier les ventilateurs extérieurs FAN1/FAN2.',
-    ],
-    partFr: 'Sonde RT4 / sonde Tp / pressostat HP (H/L-PRO)',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED2 clignote • LED1/LED3 éteintes', tool: 'Carte extérieure' },
-      { label: 'Résistance RT4 (T4) à 25 °C', expectedValue: '10,00 kΩ', tool: 'Multimètre (Ω)' },
-      { label: 'Résistance Tp (25 °C / 90 °C)', expectedValue: '54,09 kΩ / 5,0 kΩ ±5 %', tool: 'Multimètre (Ω)' },
-      { label: 'Seuils pressostat HP', expectedValue: '> 4,9 MPa / < 3,8 MPa', tool: 'Manifold' },
-      { label: 'Codes intérieurs correspondants', expectedValue: 'E4 / P7 / P11', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — T4/Tp sensor fault or high pressure protection',
-    summaryEn: 'LED2 flashing alone (LED1 & LED3 off) covers 3 conditions: (1) T4/RT4 sensor open/short (E4), (2) Tp discharge sensor open circuit (P7), or (3) high pressure switch H/L-PRO tripped (> 4.9 MPa — P11).',
-    causesEn: [
-      'Open or short circuit on outdoor ambient sensor RT4 (T4).',
-      'Open circuit on compressor discharge sensor Tp or thermal switch K1.',
-      'HP switch (H/L-PRO) tripped: dirty condenser, fan fault, overcharge, or air in system.',
-    ],
-    stepsEn: [
-      'Read the indoor display code to isolate the exact fault (E4 = T4, P7 = Tp, P11 = HP).',
-      'Measure RT4 (10 kΩ at 25°C) and Tp (54.09 kΩ at 25°C / 5 kΩ at 90°C).',
-      'Check H/L-PRO HP switch continuity and discharge pressure (trip > 4.9 MPa / restart < 3.8 MPa).',
-      'Clean condenser coil and verify FAN1/FAN2 operation.',
-    ],
-    partEn: 'RT4 sensor / Tp sensor / HP switch (H/L-PRO)',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED2 FLASH • LED1/LED3 OFF', tool: 'Outdoor PCB' },
-      { label: 'RT4 (T4) at 25°C', expectedValue: '10.00 kΩ', tool: 'Multimeter (Ω)' },
-      { label: 'Tp at 25°C / 90°C', expectedValue: '54.09 kΩ / 5.0 kΩ ±5%', tool: 'Multimeter (Ω)' },
-      { label: 'HP switch trip / restart', expectedValue: '> 4.9 MPa / < 3.8 MPa', tool: 'Manifold' },
-      { label: 'Matching indoor codes', expectedValue: 'E4 / P7 / P11', tool: 'Indoor display' },
-    ],
+    no: 7,
+    errorFr: 'Circuit ouvert ou court-circuit de T4',
+    errorAr: 'دائرة مفتوحة أو قصر في حساس T4',
+    errorEn: 'Open or short circuit of T4 sensor',
+    led1: 'OFF',
+    led2: 'FLASH',
+    led3: 'OFF',
+    indoorCode: 'E4',
   },
   {
-    id: 'midea-arm-odu-l123-cond-high',
-    code: 'ODU-L123',
-    model: '36K, 48K, 60K (ODU)',
-    category: 'refrigerant',
-    componentId: 'cond_sensor',
-    severity: 'critical',
-    ledBlinkAr: 'الوحدة الخارجية: LED1 وميض | LED2 وميض | LED3 وميض',
-    ledBlinkFr: 'Unité ext. : LED1 CLIGNOTE | LED2 CLIGNOTE | LED3 CLIGNOTE',
-    ledBlinkEn: 'Outdoor PCB: LED1 FLASH | LED2 FLASH | LED3 FLASH',
-    titleAr: 'الوحدة الخارجية — حماية ارتفاع حرارة المكثف',
-    summaryAr: 'وميض جميع الليدات الثلاثة معاً (LED1 + LED2 + LED3) يشير إلى تجاوز حرارة ملف المكثف الخارجي T3/RT3 عتبة 65°م لمدة 3 ثوانٍ (إعادة التشغيل عند ≤ 48°م؛ يقابل P5).',
-    causesAr: [
-      'اتساخ ملف المكثف الخارجي أو سوء التهوية حول الوحدة.',
-      'عطل مروحتي المكثف FAN1/FAN2 أو المكثفات CAP3/CAP4.',
-      'ارتخاء أو انحراف حساس المكثف RT3 (T3).',
-      'وجود هواء أو زيادة شحنة في دائرة الفريون.',
-    ],
-    stepsAr: [
-      'اغسل زعانف المكثف الخارجي وأزل أي عوائق للتهوية.',
-      'تحقق من دوران المراوح FAN1/FAN2 وسلامة مكثفي التشغيل CAP3/CAP4.',
-      'قِس مقاومة حساس RT3 (T3) (10kΩ عند 25°م) وتأكد من تثبيته الجيد.',
-      'افحص ضغط الطرد وتأكد من عدم وجود زيادة شحنة أو هواء في الدائرة.',
-    ],
-    partAr: 'تنظيف المكثف / مروحة FAN1-FAN2 / حساس RT3 (10kΩ)',
-    measurementsAr: [
-      { label: 'حالة الليدات (ODU)', expectedValue: 'LED1 + LED2 + LED3 وميض معاً', tool: 'اللوحة الخارجية' },
-      { label: 'عتبة الفصل / الإعادة (T3)', expectedValue: '> 65°م (3 ثوانٍ) / ≤ 48°م', tool: 'حساس RT3' },
-      { label: 'الرمز المقابل بالداخل', expectedValue: 'P5', tool: 'الشاشة الداخلية' },
-    ],
-    titleFr: 'Unité extérieure — Protection haute température condenseur',
-    summaryFr: 'Les trois LEDs clignotant simultanément (LED1 + LED2 + LED3) signalent T3/RT3 > 65 °C pendant 3 s (reprise à ≤ 48 °C ; correspond au code intérieur P5).',
-    causesFr: [
-      'Condenseur encrassé ou mauvaise ventilation extérieure.',
-      'Panne des ventilateurs FAN1/FAN2 ou condensateurs CAP3/CAP4.',
-      'Sonde condenseur RT3 (T3) défaillante ou mal positionnée.',
-      'Surcharge en fluide ou présence d’air dans le circuit.',
-    ],
-    stepsFr: [
-      'Nettoyer la batterie du condenseur et dégager les obstacles d’air.',
-      'Vérifier la rotation de FAN1/FAN2 et la capacité de CAP3/CAP4.',
-      'Contrôler la résistance de la sonde RT3 (10 kΩ à 25 °C).',
-      'Vérifier la haute pression et purger/recharger si nécessaire.',
-    ],
-    partFr: 'Nettoyage condenseur / FAN1-FAN2 / sonde RT3 (10 kΩ)',
-    measurementsFr: [
-      { label: 'État LEDs (unité ext.)', expectedValue: 'LED1 + LED2 + LED3 clignotent', tool: 'Carte extérieure' },
-      { label: 'Seuil coupure / reprise (T3)', expectedValue: '> 65 °C (3 s) / ≤ 48 °C', tool: 'Sonde RT3' },
-      { label: 'Code intérieur correspondant', expectedValue: 'P5', tool: 'Afficheur int.' },
-    ],
-    titleEn: 'Outdoor unit — High temperature protection of condenser',
-    summaryEn: 'All three LEDs flashing simultaneously (LED1 + LED2 + LED3) indicates condenser coil temp T3/RT3 > 65°C for 3s (restarts ≤ 48°C; matches indoor P5).',
-    causesEn: [
-      'Dirty outdoor condenser coil or poor ventilation.',
-      'Defective FAN1/FAN2 motors or CAP3/CAP4 capacitors.',
-      'Loose or drifting RT3 (T3) condenser coil sensor.',
-      'Refrigerant overcharge or air in system.',
-    ],
-    stepsEn: [
-      'Clean condenser fins and clear airflow obstructions.',
-      'Verify FAN1/FAN2 rotation and CAP3/CAP4 capacitors.',
-      'Measure RT3 (T3) resistance (10 kΩ at 25°C) and mounting.',
-      'Check discharge pressure and evacuate/recharge if contaminated.',
-    ],
-    partEn: 'Condenser cleaning / FAN1-FAN2 / RT3 sensor (10 kΩ)',
-    measurementsEn: [
-      { label: 'Outdoor LED state', expectedValue: 'LED1 + LED2 + LED3 all FLASH', tool: 'Outdoor PCB' },
-      { label: 'Cutoff / restart (T3)', expectedValue: '> 65°C (3s) / ≤ 48°C', tool: 'RT3 sensor' },
-      { label: 'Matching indoor code', expectedValue: 'P5', tool: 'Indoor display' },
-    ],
+    no: 8,
+    errorFr: 'Protection contre la haute température du condenseur',
+    errorAr: 'حماية ضد ارتفاع درجة حرارة المكثف',
+    errorEn: 'High temperature protection of condenser',
+    led1: 'FLASH',
+    led2: 'FLASH',
+    led3: 'FLASH',
+    indoorCode: 'P5',
   },
 ];
 
 const slugId = (code: string) => `midea-arm-${code.toLowerCase()}`;
-const entryId = (e: RawMideaArmoireEntry) => e.id ?? slugId(e.code);
 
 export const MIDEA_ARMOIRE_CODES: ErrorCode[] = RAW_ENTRIES.map((e) => ({
-  id: entryId(e),
+  id: slugId(e.code),
   code: e.code,
   brandId: 'midea',
   series: 'Armoire Midea',
@@ -1400,14 +948,13 @@ export const MIDEA_ARMOIRE_CODES: ErrorCode[] = RAW_ENTRIES.map((e) => ({
   causes: e.causesAr,
   checkSteps: e.stepsAr,
   measurements: e.measurementsAr ?? [],
-  ledBlink: e.ledBlinkAr,
   safetyNote: e.isStatus ? STATUS_SAFETY_AR : DEFAULT_SAFETY_AR,
   commonPart: e.partAr,
 }));
 
 export const MIDEA_ARMOIRE_FR: Record<string, MideaArmoireLocaleEntry> = Object.fromEntries(
   RAW_ENTRIES.map((e) => [
-    entryId(e),
+    slugId(e.code),
     {
       title: e.titleFr,
       summary: e.summaryFr,
@@ -1415,7 +962,6 @@ export const MIDEA_ARMOIRE_FR: Record<string, MideaArmoireLocaleEntry> = Object.
       checkSteps: e.stepsFr,
       safetyNote: e.isStatus ? STATUS_SAFETY_FR : DEFAULT_SAFETY_FR,
       commonPart: e.partFr,
-      ledBlink: e.ledBlinkFr,
       measurements: e.measurementsFr,
     },
   ])
@@ -1423,7 +969,7 @@ export const MIDEA_ARMOIRE_FR: Record<string, MideaArmoireLocaleEntry> = Object.
 
 export const MIDEA_ARMOIRE_EN: Record<string, MideaArmoireLocaleEntry> = Object.fromEntries(
   RAW_ENTRIES.map((e) => [
-    entryId(e),
+    slugId(e.code),
     {
       title: e.titleEn,
       summary: e.summaryEn,
@@ -1431,7 +977,6 @@ export const MIDEA_ARMOIRE_EN: Record<string, MideaArmoireLocaleEntry> = Object.
       checkSteps: e.stepsEn,
       safetyNote: e.isStatus ? STATUS_SAFETY_EN : DEFAULT_SAFETY_EN,
       commonPart: e.partEn,
-      ledBlink: e.ledBlinkEn,
       measurements: e.measurementsEn,
     },
   ])
