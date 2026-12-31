@@ -56,7 +56,17 @@ export const BRANDS: Brand[] = [
     nameEn: 'Gree',
     origin: 'الصين',
     commonTypes: ['سبليت', 'إنفرتر', 'مركزي', 'VRF'],
-    codeFormatHint: 'E1 – E8 / F0 – F5 / H3 – H6',
+    codeFormatHint: 'E1–E8 / F1–F9 / H0–H7 / P5–PU / U1–U9 / C5 / EE',
+    series: ['Inverter'],
+  },
+  {
+    id: 'nardi',
+    nameAr: 'ناردي',
+    nameEn: 'Nardi',
+    origin: 'إيطاليا',
+    commonTypes: ['سبليت', 'إنفرتر'],
+    codeFormatHint: 'E1–E8 / F1–F9 / H0–H7 / P5–PU / U1–U9 / C5 / EE',
+    series: ['Inverter'],
   },
   {
     id: 'mitsubishi',

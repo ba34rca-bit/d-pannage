@@ -1,6 +1,12 @@
 import type { AppLanguage } from '../contexts/LanguageContext';
 import type { ErrorCode, MeasurementCheck } from '../types';
 import { CONDOR_ALPHA_EN, CONDOR_ALPHA_FR } from './condorAlphaCodes';
+import {
+  GREE_INVERTER_EN,
+  GREE_INVERTER_FR,
+  NARDI_INVERTER_EN,
+  NARDI_INVERTER_FR,
+} from './greeInverterCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -397,7 +403,11 @@ const CATEGORY_CAUSES_EN: Record<string, string[]> = {
 export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): ErrorCode {
   if (lang === 'ar' || code.isCustom || code.isOverride) return code;
   if (lang === 'en') {
-    const ov = ERROR_CODES_EN[code.id] ?? CONDOR_ALPHA_EN[code.id];
+    const ov =
+      ERROR_CODES_EN[code.id] ??
+      CONDOR_ALPHA_EN[code.id] ??
+      GREE_INVERTER_EN[code.id] ??
+      NARDI_INVERTER_EN[code.id];
     if (!ov) return code;
     return {
       ...code,
@@ -410,7 +420,11 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       ledBlink: ov.ledBlink ?? (code.ledBlink ? code.ledBlink.replace(/ومضات|ومضة/g, 'blinks') : undefined),
     };
   }
-  const ov = ERROR_CODES_FR[code.id] ?? CONDOR_ALPHA_FR[code.id];
+  const ov =
+    ERROR_CODES_FR[code.id] ??
+    CONDOR_ALPHA_FR[code.id] ??
+    GREE_INVERTER_FR[code.id] ??
+    NARDI_INVERTER_FR[code.id];
   if (!ov) return code;
 
   return {
