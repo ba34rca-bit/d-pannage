@@ -114,6 +114,18 @@
           "type": "string",
           "enum": ["C", "F"]
         },
+        "sectionDescSplit": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sectionDescMultiSplit": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sectionDescHvac": {
+          "type": "string",
+          "maxLength": 160
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 128

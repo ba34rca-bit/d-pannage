@@ -114,6 +114,9 @@ export interface PublicSettings {
   heroImageUrl?: string;
   pressureUnit?: 'bar' | 'psi';
   tempUnit?: 'C' | 'F';
+  sectionDescSplit?: string;
+  sectionDescMultiSplit?: string;
+  sectionDescHvac?: string;
   updatedBy?: string;
   updatedAt?: unknown;
 }

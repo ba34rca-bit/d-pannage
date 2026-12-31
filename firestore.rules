@@ -78,6 +78,7 @@ service cloud.firestore {
           'allowRegistration', 'maintenanceMode', 'announcement',
           'appName', 'tagline', 'websiteUrl', 'logoUrl', 'heroImageUrl',
           'pressureUnit', 'tempUnit',
+          'sectionDescSplit', 'sectionDescMultiSplit', 'sectionDescHvac',
           'updatedBy', 'updatedAt'
         ])
         && data.allowRegistration is bool
@@ -90,6 +91,9 @@ service cloud.firestore {
         && isOptString(data, 'heroImageUrl', 1000)
         && (!('pressureUnit' in data) || data.pressureUnit in ['bar', 'psi'])
         && (!('tempUnit' in data) || data.tempUnit in ['C', 'F'])
+        && isOptString(data, 'sectionDescSplit', 160)
+        && isOptString(data, 'sectionDescMultiSplit', 160)
+        && isOptString(data, 'sectionDescHvac', 160)
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
@@ -337,6 +341,7 @@ service cloud.firestore {
           'allowRegistration', 'maintenanceMode', 'announcement',
           'appName', 'tagline', 'websiteUrl', 'logoUrl', 'heroImageUrl',
           'pressureUnit', 'tempUnit',
+          'sectionDescSplit', 'sectionDescMultiSplit', 'sectionDescHvac',
           'updatedBy', 'updatedAt'
         ]);
       allow delete: if false;

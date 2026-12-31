@@ -171,6 +171,9 @@ export function AdminPanel({
   const [heroImageUrl, setHeroImageUrl] = useState(settings.heroImageUrl ?? '');
   const [pressureUnit, setPressureUnit] = useState<'bar' | 'psi'>(settings.pressureUnit ?? 'bar');
   const [tempUnit, setTempUnit] = useState<'C' | 'F'>(settings.tempUnit ?? 'C');
+  const [sectionDescSplit, setSectionDescSplit] = useState(settings.sectionDescSplit ?? '');
+  const [sectionDescMultiSplit, setSectionDescMultiSplit] = useState(settings.sectionDescMultiSplit ?? '');
+  const [sectionDescHvac, setSectionDescHvac] = useState(settings.sectionDescHvac ?? '');
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
@@ -185,6 +188,9 @@ export function AdminPanel({
     setHeroImageUrl(settings.heroImageUrl ?? '');
     setPressureUnit(settings.pressureUnit ?? 'bar');
     setTempUnit(settings.tempUnit ?? 'C');
+    setSectionDescSplit(settings.sectionDescSplit ?? '');
+    setSectionDescMultiSplit(settings.sectionDescMultiSplit ?? '');
+    setSectionDescHvac(settings.sectionDescHvac ?? '');
   }, [settings]);
 
   // All-codes directory filter state
@@ -322,6 +328,9 @@ export function AdminPanel({
       heroImageUrl: trimmedHero.slice(0, 1000),
       pressureUnit,
       tempUnit,
+      sectionDescSplit: sectionDescSplit.trim().slice(0, 160),
+      sectionDescMultiSplit: sectionDescMultiSplit.trim().slice(0, 160),
+      sectionDescHvac: sectionDescHvac.trim().slice(0, 160),
     });
     setSettingsSaved(true);
     setTimeout(() => setSettingsSaved(false), 2500);
@@ -3054,6 +3063,68 @@ export function AdminPanel({
                 </div>
               </div>
             </div>
+          </section>
+
+          {/* Section 2b: Main Section Descriptions */}
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-[#0f1724]">
+            <h2 className="border-b border-slate-100 pb-3 text-base font-bold text-slate-900 dark:border-slate-800 dark:text-slate-100">
+              {t(
+                'وصف الأقسام الثلاثة في الصفحة الرئيسية',
+                'Descriptions des 3 sections principales',
+                'Descriptions for the 3 main sections'
+              )}
+            </h2>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {t('مكيفات السبليت', 'Climatiseurs Split', 'Split AC')}
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={sectionDescSplit}
+                  onChange={(e) => setSectionDescSplit(e.target.value)}
+                  placeholder={t('أجهزة سبليت وإنفرتر', 'Monosplit & Inverter', 'Monosplit & Inverter')}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Multi-Split
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={sectionDescMultiSplit}
+                  onChange={(e) => setSectionDescMultiSplit(e.target.value)}
+                  placeholder={t('وحدة خارجية متعددة', 'Multi-unités intérieures', 'Multi-zone units')}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  HVAC
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={sectionDescHvac}
+                  onChange={(e) => setSectionDescHvac(e.target.value)}
+                  placeholder={t('مركزي · VRV · VRF · تشيلر', 'VRV/VRF · Gainable · Chiller', 'VRV/VRF · Ducted · Chiller')}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t(
+                'اترك أي حقل فارغاً لاستخدام الوصف الافتراضي.',
+                'Laissez vide pour afficher la description par défaut.',
+                'Leave any field blank to show the default description.'
+              )}
+            </p>
           </section>
 
           {/* Section 3: Access & Announcement */}

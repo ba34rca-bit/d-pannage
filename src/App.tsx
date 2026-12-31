@@ -128,6 +128,9 @@ const DEFAULT_SETTINGS: PublicSettings = {
   heroImageUrl: '',
   pressureUnit: 'bar',
   tempUnit: 'C',
+  sectionDescSplit: '',
+  sectionDescMultiSplit: '',
+  sectionDescHvac: '',
 };
 
 const CACHED_SETTINGS_KEY = 'tashkhees:cachedSettings';
@@ -405,6 +408,10 @@ export default function App() {
             heroImageUrl: data.heroImageUrl ?? '',
             pressureUnit: data.pressureUnit === 'psi' ? 'psi' : 'bar',
             tempUnit: data.tempUnit === 'F' ? 'F' : 'C',
+            sectionDescSplit: typeof data.sectionDescSplit === 'string' ? data.sectionDescSplit : '',
+            sectionDescMultiSplit:
+              typeof data.sectionDescMultiSplit === 'string' ? data.sectionDescMultiSplit : '',
+            sectionDescHvac: typeof data.sectionDescHvac === 'string' ? data.sectionDescHvac : '',
           };
           setSettings(nextSettings);
           writeCachedJson(CACHED_SETTINGS_KEY, nextSettings);
@@ -1153,6 +1160,9 @@ export default function App() {
       heroImageUrl: (next.heroImageUrl ?? '').trim().slice(0, 1000),
       pressureUnit: next.pressureUnit === 'psi' ? 'psi' : 'bar',
       tempUnit: next.tempUnit === 'F' ? 'F' : 'C',
+      sectionDescSplit: (next.sectionDescSplit ?? '').trim().slice(0, 160),
+      sectionDescMultiSplit: (next.sectionDescMultiSplit ?? '').trim().slice(0, 160),
+      sectionDescHvac: (next.sectionDescHvac ?? '').trim().slice(0, 160),
       updatedBy: profile.uid,
       updatedAt: serverTimestamp(),
     };
@@ -1161,6 +1171,15 @@ export default function App() {
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
+  };
+
+  const handleSaveSectionDescriptions = async (descs: Record<SystemType, string>) => {
+    await handleSaveSettings({
+      ...settings,
+      sectionDescSplit: (descs.split ?? '').trim().slice(0, 160),
+      sectionDescMultiSplit: (descs.multi_split ?? '').trim().slice(0, 160),
+      sectionDescHvac: (descs.hvac ?? '').trim().slice(0, 160),
+    });
   };
 
   const handleSaveBrand = async (payload: {
@@ -2772,6 +2791,12 @@ export default function App() {
                         }
                       : undefined
                   }
+                  sectionDescriptions={{
+                    split: settings.sectionDescSplit,
+                    multi_split: settings.sectionDescMultiSplit,
+                    hvac: settings.sectionDescHvac,
+                  }}
+                  onSaveSectionDescriptions={isAdmin ? handleSaveSectionDescriptions : undefined}
                   isAdmin={isAdmin}
                   onEnterBrand={handleEnterBrand}
                   onDeleteBrand={handleDeleteAnyBrand}

@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Pencil,
   Plus,
   Trash2,
   Wind,
@@ -37,6 +38,8 @@ interface BrandBrowserBarProps {
   onBrowseSectionCodes: (systemType: SystemType) => void;
   onOpenAddBrand?: (systemType: SystemType) => void;
   onOpenAddCode?: (systemType: SystemType) => void;
+  sectionDescriptions?: Partial<Record<SystemType, string>>;
+  onSaveSectionDescriptions?: (next: Record<SystemType, string>) => Promise<void>;
   isAdmin?: boolean;
   onEnterBrand: (brandId: string) => void;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
@@ -169,6 +172,8 @@ export function BrandBrowserBar({
   onBrowseSectionCodes,
   onOpenAddBrand,
   onOpenAddCode,
+  sectionDescriptions,
+  onSaveSectionDescriptions,
   isAdmin = false,
   onEnterBrand,
   onDeleteBrand,
@@ -181,6 +186,44 @@ export function BrandBrowserBar({
   const [editingLogoBrandId, setEditingLogoBrandId] = useState<string | null>(null);
   const [logoDraft, setLogoDraft] = useState('');
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [showDescEditor, setShowDescEditor] = useState(false);
+  const [descDraft, setDescDraft] = useState<Record<SystemType, string>>({
+    split: '',
+    multi_split: '',
+    hvac: '',
+  });
+  const [savingDesc, setSavingDesc] = useState(false);
+  const [descSavedMsg, setDescSavedMsg] = useState(false);
+
+  const openDescEditor = () => {
+    setDescDraft({
+      split: sectionDescriptions?.split ?? '',
+      multi_split: sectionDescriptions?.multi_split ?? '',
+      hvac: sectionDescriptions?.hvac ?? '',
+    });
+    setDescSavedMsg(false);
+    setShowDescEditor((prev) => !prev);
+  };
+
+  const handleSaveDescSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveSectionDescriptions) return;
+    setSavingDesc(true);
+    try {
+      await onSaveSectionDescriptions({
+        split: descDraft.split.trim().slice(0, 160),
+        multi_split: descDraft.multi_split.trim().slice(0, 160),
+        hvac: descDraft.hvac.trim().slice(0, 160),
+      });
+      setDescSavedMsg(true);
+      setTimeout(() => {
+        setDescSavedMsg(false);
+        setShowDescEditor(false);
+      }, 900);
+    } finally {
+      setSavingDesc(false);
+    }
+  };
 
   const handleDeleteClick = async (e: React.MouseEvent, brand: Brand) => {
     e.stopPropagation();
@@ -248,7 +291,9 @@ export function BrandBrowserBar({
     {
       id: 'split',
       label: t('مكيفات السبليت', 'Climatiseurs Split', 'Split AC'),
-      subtitle: t('أجهزة سبليت وإنفرتر', 'Monosplit & Inverter', 'Monosplit & Inverter'),
+      subtitle:
+        sectionDescriptions?.split?.trim() ||
+        t('أجهزة سبليت وإنفرتر', 'Monosplit & Inverter', 'Monosplit & Inverter'),
       icon: Wind,
       activeClass:
         'border-[#0b63ce] bg-gradient-to-br from-[#0b63ce] to-[#1a73e8] text-white shadow-sm',
@@ -258,7 +303,9 @@ export function BrandBrowserBar({
     {
       id: 'multi_split',
       label: 'Multi-Split',
-      subtitle: t('وحدة خارجية متعددة', 'Multi-unités intérieures', 'Multi-zone units'),
+      subtitle:
+        sectionDescriptions?.multi_split?.trim() ||
+        t('وحدة خارجية متعددة', 'Multi-unités intérieures', 'Multi-zone units'),
       icon: Layers,
       activeClass:
         'border-teal-600 bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-sm',
@@ -268,7 +315,9 @@ export function BrandBrowserBar({
     {
       id: 'hvac',
       label: 'HVAC',
-      subtitle: t('مركزي · VRV · VRF · تشيلر', 'VRV/VRF · Gainable · Chiller', 'VRV/VRF · Ducted · Chiller'),
+      subtitle:
+        sectionDescriptions?.hvac?.trim() ||
+        t('مركزي · VRV · VRF · تشيلر', 'VRV/VRF · Gainable · Chiller', 'VRV/VRF · Ducted · Chiller'),
       icon: Building2,
       activeClass:
         'border-indigo-600 bg-gradient-to-br from-indigo-600 to-slate-800 text-white shadow-sm',
@@ -297,14 +346,14 @@ export function BrandBrowserBar({
               type="button"
               onClick={() => onSelectSystemType(section.id)}
               aria-pressed={isActive}
-              className={`card-elevated flex min-h-[72px] items-center gap-3 rounded-2xl border px-3.5 py-3 text-start transition-all active:scale-[0.985] ${
+              className={`card-elevated flex min-h-[82px] items-start gap-3 rounded-2xl border px-3.5 py-3 text-start transition-all active:scale-[0.985] ${
                 isActive
                   ? section.activeClass
                   : 'border-slate-200/90 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0f1724] dark:text-slate-100 dark:hover:border-slate-700'
               }`}
             >
               <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                   isActive ? section.iconBgActive : section.iconBgIdle
                 }`}
               >
@@ -315,8 +364,15 @@ export function BrandBrowserBar({
                   {section.label}
                 </span>
                 <span
-                  className={`mt-0.5 block truncate text-[11px] tabular-nums ${
-                    isActive ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                  className={`mt-0.5 line-clamp-2 block text-[11.5px] leading-snug ${
+                    isActive ? 'text-white/90' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {section.subtitle}
+                </span>
+                <span
+                  className={`mt-1 block truncate text-[11px] font-medium tabular-nums ${
+                    isActive ? 'text-white/80' : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   {t(
@@ -331,22 +387,128 @@ export function BrandBrowserBar({
         })}
       </div>
 
+      {/* Inline Admin Editor for Section Descriptions */}
+      {isAdmin && showDescEditor && onSaveSectionDescriptions && (
+        <form
+          onSubmit={handleSaveDescSubmit}
+          className="card-elevated space-y-3 rounded-2xl border border-[#0b63ce]/30 bg-white p-4 dark:border-blue-500/40 dark:bg-[#0f1724]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+              {t(
+                'تعديل وصف الأقسام الثلاثة',
+                'Modifier les descriptions des 3 sections',
+                'Edit descriptions for the 3 sections'
+              )}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowDescEditor(false)}
+              aria-label={t('إغلاق', 'Fermer', 'Close')}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {([
+              {
+                id: 'split' as SystemType,
+                label: t('مكيفات السبليت', 'Climatiseurs Split', 'Split AC'),
+                placeholder: t('أجهزة سبليت وإنفرتر', 'Monosplit & Inverter', 'Monosplit & Inverter'),
+              },
+              {
+                id: 'multi_split' as SystemType,
+                label: 'Multi-Split',
+                placeholder: t('وحدة خارجية متعددة', 'Multi-unités intérieures', 'Multi-zone units'),
+              },
+              {
+                id: 'hvac' as SystemType,
+                label: 'HVAC',
+                placeholder: t('مركزي · VRV · VRF · تشيلر', 'VRV/VRF · Gainable · Chiller', 'VRV/VRF · Ducted · Chiller'),
+              },
+            ]).map((item) => (
+              <div key={item.id}>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {item.label}
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={descDraft[item.id]}
+                  onChange={(e) =>
+                    setDescDraft((prev) => ({ ...prev, [item.id]: e.target.value }))
+                  }
+                  placeholder={item.placeholder}
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:border-[#0b63ce] focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {t(
+                'اترك الحقل فارغاً لاستخدام الوصف الافتراضي.',
+                'Laissez vide pour utiliser la description par défaut.',
+                'Leave blank to use the default description.'
+              )}
+            </span>
+            <button
+              type="submit"
+              disabled={savingDesc}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b63ce] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#094fa6] disabled:opacity-60"
+            >
+              {descSavedMsg ? <Check className="h-3.5 w-3.5" /> : null}
+              <span>
+                {descSavedMsg
+                  ? t('تم الحفظ', 'Enregistré', 'Saved')
+                  : t('حفظ الأوصاف', 'Enregistrer', 'Save')}
+              </span>
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Section Header + Browse All Codes in Active Section */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0b63ce] dark:bg-blue-950/60 dark:text-blue-400">
+      <div className="flex flex-wrap items-start justify-between gap-2 px-0.5">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#eff6ff] text-[#0b63ce] dark:bg-blue-950/60 dark:text-blue-400">
             <LayoutGrid className="h-4 w-4" />
           </span>
-          <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-            {activeSectionMeta.label}
-            <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {t(`${brands.length} ماركة`, `${brands.length} marque${brands.length > 1 ? 's' : ''}`, `${brands.length} brand${brands.length !== 1 ? 's' : ''}`)}
-            </span>
-          </h2>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+              {activeSectionMeta.label}
+              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {t(`${brands.length} ماركة`, `${brands.length} marque${brands.length > 1 ? 's' : ''}`, `${brands.length} brand${brands.length !== 1 ? 's' : ''}`)}
+              </span>
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {activeSectionMeta.subtitle}
+            </p>
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {isAdmin && onSaveSectionDescriptions && (
+            <button
+              type="button"
+              onClick={openDescEditor}
+              title={t('تعديل وصف الأقسام', 'Modifier les descriptions', 'Edit section descriptions')}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                showDescEditor
+                  ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <Pencil className="h-3 w-3" />
+              <span className="hidden sm:inline">
+                {t('وصف الأقسام', 'Descriptions', 'Descriptions')}
+              </span>
+            </button>
+          )}
           {activeSectionCodeCount > 0 && (
             <button
               type="button"
