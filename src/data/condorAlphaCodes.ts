@@ -1434,3 +1434,48 @@ export const CONDOR_ALPHA_EN: Record<string, CondorAlphaLocaleEntry> = Object.fr
     },
   ])
 );
+
+export const MIDEA_INVERTER_CODES: ErrorCode[] = RAW_ENTRIES.map((e) => ({
+  id: `midea-inv-${e.idSuffix}`,
+  code: e.code,
+  brandId: 'midea',
+  series: 'Midea Inverter',
+  category: e.category,
+  severity: 'warning',
+  componentId: e.componentId,
+  unitTypes: ['إنفرتر', 'سبليت'],
+  title: e.titleAr,
+  summary: e.summaryAr,
+  causes: e.causesAr,
+  checkSteps: e.stepsAr,
+  measurements: e.measurements ?? [],
+  safetyNote: e.safetyAr ?? DEFAULT_SAFETY_AR,
+  commonPart: e.partAr,
+  ledBlink: e.ledAr,
+}));
+
+export const MIDEA_INVERTER_FR: Record<string, CondorAlphaLocaleEntry> = Object.fromEntries(
+  RAW_ENTRIES.map((e) => [
+    `midea-inv-${e.idSuffix}`,
+    {
+      title: e.titleFr,
+      summary: e.summaryFr,
+      commonPart: e.partFr,
+      ledBlink: e.ledFr,
+      safetyNote: e.safetyFr ?? DEFAULT_SAFETY_FR,
+    },
+  ])
+);
+
+export const MIDEA_INVERTER_EN: Record<string, CondorAlphaLocaleEntry> = Object.fromEntries(
+  RAW_ENTRIES.map((e) => [
+    `midea-inv-${e.idSuffix}`,
+    {
+      title: e.titleEn,
+      summary: e.summaryEn,
+      commonPart: e.partEn,
+      ledBlink: e.ledEn,
+      safetyNote: e.safetyEn ?? DEFAULT_SAFETY_EN,
+    },
+  ])
+);

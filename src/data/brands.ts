@@ -49,7 +49,7 @@ export const BRANDS: Brand[] = [
     origin: 'الصين',
     commonTypes: ['سبليت', 'إنفرتر', 'كاسيت', 'كونسيلد', 'Armoire'],
     codeFormatHint: 'E0 – E14 / EC / P0 – P12 / HS',
-    series: ['Armoire Midea'],
+    series: ['Armoire Midea', 'Midea Inverter'],
     models: ['24K', '36K', '48K', '60K'],
     seriesModels: {
       'armoire midea': ['24K', '36K', '48K', '60K'],

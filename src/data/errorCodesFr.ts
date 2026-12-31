@@ -1,6 +1,11 @@
 import type { AppLanguage } from '../contexts/LanguageContext';
 import type { ErrorCode, MeasurementCheck } from '../types';
-import { CONDOR_ALPHA_EN, CONDOR_ALPHA_FR } from './condorAlphaCodes';
+import {
+  CONDOR_ALPHA_EN,
+  CONDOR_ALPHA_FR,
+  MIDEA_INVERTER_EN,
+  MIDEA_INVERTER_FR,
+} from './condorAlphaCodes';
 import {
   GREE_INVERTER_EN,
   GREE_INVERTER_FR,
@@ -407,6 +412,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     const ov =
       ERROR_CODES_EN[code.id] ??
       CONDOR_ALPHA_EN[code.id] ??
+      MIDEA_INVERTER_EN[code.id] ??
       GREE_INVERTER_EN[code.id] ??
       NARDI_INVERTER_EN[code.id] ??
       MIDEA_ARMOIRE_EN[code.id];
@@ -426,6 +432,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
   const ov =
     ERROR_CODES_FR[code.id] ??
     CONDOR_ALPHA_FR[code.id] ??
+    MIDEA_INVERTER_FR[code.id] ??
     GREE_INVERTER_FR[code.id] ??
     NARDI_INVERTER_FR[code.id] ??
     MIDEA_ARMOIRE_FR[code.id];

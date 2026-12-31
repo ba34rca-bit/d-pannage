@@ -1,12 +1,13 @@
 import type { ErrorCode } from '../types';
 import { ERROR_CODES_PART_1 } from './errorCodesPart1';
 import { ERROR_CODES_PART_2 } from './errorCodesPart2';
-import { CONDOR_ALPHA_CODES } from './condorAlphaCodes';
+import { CONDOR_ALPHA_CODES, MIDEA_INVERTER_CODES } from './condorAlphaCodes';
 import { GREE_INVERTER_CODES, NARDI_INVERTER_CODES } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_CODES } from './mideaArmoireCodes';
 
 export const ERROR_CODES: ErrorCode[] = [
   ...CONDOR_ALPHA_CODES,
+  ...MIDEA_INVERTER_CODES,
   ...GREE_INVERTER_CODES,
   ...NARDI_INVERTER_CODES,
   ...MIDEA_ARMOIRE_CODES,
