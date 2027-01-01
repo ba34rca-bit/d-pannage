@@ -7,6 +7,7 @@ import {
   Layers,
   Pencil,
   Plus,
+  RotateCcw,
   Tag,
   Trash2,
   X,
@@ -15,6 +16,7 @@ import type { Brand } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getBrandDisplayName } from '../data/translations';
 import {
+  foldSeriesKey,
   getSafeBrandLogoUrl,
   getSafeSeriesLogoUrl,
   getSeriesModels,
@@ -40,6 +42,8 @@ interface SeriesBrowserViewProps {
   onRenameSeries?: (brand: Brand, oldSeriesKey: string, newName: string) => Promise<void>;
   onDeleteSection?: (brand: Brand, seriesKey: string) => Promise<void>;
   onDeleteBrand?: (brand: Brand) => Promise<void>;
+  hasBuiltInOverrides?: boolean;
+  onResetBrandToDefaults?: (brand: Brand) => Promise<void>;
   onUpdateBrandLogo?: (brand: Brand, logoUrl: string) => Promise<void>;
   onUpdateSeriesLogo?: (brand: Brand, seriesName: string, logoUrl: string) => Promise<void>;
   onAddBrandModel?: (brand: Brand, modelInput: string) => Promise<void>;
@@ -63,6 +67,8 @@ export function SeriesBrowserView({
   onRenameSeries,
   onDeleteSection,
   onDeleteBrand,
+  hasBuiltInOverrides = false,
+  onResetBrandToDefaults,
   onUpdateBrandLogo,
   onUpdateSeriesLogo,
   onAddBrandModel,
@@ -79,6 +85,7 @@ export function SeriesBrowserView({
   const [newSeriesModels, setNewSeriesModels] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmBrandDelete, setConfirmBrandDelete] = useState(false);
+  const [confirmBrandReset, setConfirmBrandReset] = useState(false);
   const [confirmSeriesDelete, setConfirmSeriesDelete] = useState<string | null>(null);
 
   // Inline brand logo editor
@@ -102,6 +109,7 @@ export function SeriesBrowserView({
   // Inline series / section rename editor (works for both named series and GENERAL_SERIES_KEY)
   const [renamingSeries, setRenamingSeries] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   const brandName = getBrandDisplayName(brand, lang, brand.id);
   const brandModels = sanitizeModelList(brand.models);
@@ -151,12 +159,32 @@ export function SeriesBrowserView({
   const handleDeleteBrandClick = async () => {
     if (!onDeleteBrand) return;
     if (!confirmBrandDelete) {
+      setConfirmBrandReset(false);
       setConfirmBrandDelete(true);
       return;
     }
     setBusy(true);
     try {
       await onDeleteBrand(brand);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetBrandClick = async () => {
+    if (!onResetBrandToDefaults) return;
+    if (!confirmBrandReset) {
+      setConfirmBrandDelete(false);
+      setConfirmBrandReset(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      await onResetBrandToDefaults(brand);
+      setConfirmBrandReset(false);
+      setRenamingSeries(null);
+      setRenameDraft('');
+      setRenameError(null);
     } finally {
       setBusy(false);
     }
@@ -186,6 +214,7 @@ export function SeriesBrowserView({
       return;
     }
     setRenameDraft(key === GENERAL_SERIES_KEY ? '' : key);
+    setRenameError(null);
     setConfirmSeriesDelete(null);
     setEditingSeriesLogo(null);
     setEditingSeriesModels(null);
@@ -199,8 +228,26 @@ export function SeriesBrowserView({
     if (!clean || !onRenameSeries) return;
     if (key !== GENERAL_SERIES_KEY && clean === key) {
       setRenamingSeries(null);
+      setRenameError(null);
       return;
     }
+    const isGeneral = key === GENERAL_SERIES_KEY;
+    const oldFold = foldSeriesKey(key);
+    const newFold = foldSeriesKey(clean);
+    const collides = seriesList.some(
+      (s) => foldSeriesKey(s) === newFold && (isGeneral || foldSeriesKey(s) !== oldFold)
+    );
+    if (collides) {
+      setRenameError(
+        t(
+          'يوجد قسم آخر بنفس هذا الاسم. اختر اسماً مختلفاً لتجنب اختلاط الأكواد.',
+          'Une autre série porte déjà ce nom. Choisissez un nom différent.',
+          'Another series already uses this name. Choose a different name.'
+        )
+      );
+      return;
+    }
+    setRenameError(null);
     setBusy(true);
     try {
       await onRenameSeries(brand, key, clean);
@@ -389,6 +436,30 @@ export function SeriesBrowserView({
                 >
                   <Plus className="h-4 w-4" />
                   <span>{t('إضافة سلسلة', 'Nouvelle série', 'Add series')}</span>
+                </button>
+              )}
+              {!brand.isCustom && hasBuiltInOverrides && onResetBrandToDefaults && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleResetBrandClick()}
+                  title={t(
+                    'استعادة القسم الأصلي وإلغاء التعديلات السابقة',
+                    'Restaurer la section d’origine et annuler les modifications',
+                    'Restore original built-in section and clear overrides'
+                  )}
+                  className={`inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    confirmBrandReset
+                      ? 'border-amber-600 bg-amber-600 text-white hover:bg-amber-700'
+                      : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                  }`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>
+                    {confirmBrandReset
+                      ? t('تأكيد الاستعادة؟', 'Confirmer ?', 'Confirm?')
+                      : t('استعادة الأصل', 'Restaurer d’origine', 'Restore defaults')}
+                  </span>
                 </button>
               )}
               {onDeleteBrand && (
@@ -648,7 +719,7 @@ export function SeriesBrowserView({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {seriesList.map((s) => {
-          const count = seriesCodeCounts[s.trim().toLowerCase()] ?? 0;
+          const count = seriesCodeCounts[foldSeriesKey(s)] ?? 0;
           const isConfirming = confirmSeriesDelete === s;
           const isEditingLogo = editingSeriesLogo === s;
           const isEditingModels = editingSeriesModels === s;
@@ -791,13 +862,16 @@ export function SeriesBrowserView({
                 <form
                   onSubmit={(e) => void handleRenameSubmit(e, s)}
                   onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/50"
+                  className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/50"
                 >
                   <input
                     type="text"
                     maxLength={60}
                     value={renameDraft}
-                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onChange={(e) => {
+                      setRenameDraft(e.target.value);
+                      setRenameError(null);
+                    }}
                     placeholder={t('الاسم الجديد للسلسلة', 'Nouveau nom de la série', 'New series name')}
                     className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500"
                   />
@@ -813,12 +887,18 @@ export function SeriesBrowserView({
                     onClick={(e) => {
                       e.stopPropagation();
                       setRenamingSeries(null);
+                      setRenameError(null);
                     }}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-white dark:border-slate-700 dark:hover:bg-slate-800"
                     aria-label={t('إغلاق', 'Fermer', 'Close')}
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
+                  {renameError && (
+                    <p className="w-full text-[11px] font-medium text-red-600 dark:text-red-400">
+                      {renameError}
+                    </p>
+                  )}
                 </form>
               )}
 
@@ -1066,13 +1146,16 @@ export function SeriesBrowserView({
                 <form
                   onSubmit={(e) => void handleRenameSubmit(e, GENERAL_SERIES_KEY)}
                   onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-1.5 border-t border-slate-200/80 bg-white/80 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/80"
+                  className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 bg-white/80 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/80"
                 >
                   <input
                     type="text"
                     maxLength={60}
                     value={renameDraft}
-                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onChange={(e) => {
+                      setRenameDraft(e.target.value);
+                      setRenameError(null);
+                    }}
                     placeholder={t(
                       'اسم السلسلة لنقل الأكواد العامة إليها...',
                       'Nom de la série cible...',
@@ -1092,12 +1175,18 @@ export function SeriesBrowserView({
                     onClick={(e) => {
                       e.stopPropagation();
                       setRenamingSeries(null);
+                      setRenameError(null);
                     }}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
                     aria-label={t('إغلاق', 'Fermer', 'Close')}
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
+                  {renameError && (
+                    <p className="w-full text-[11px] font-medium text-red-600 dark:text-red-400">
+                      {renameError}
+                    </p>
+                  )}
                 </form>
               )}
             </div>

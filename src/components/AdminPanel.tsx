@@ -102,6 +102,8 @@ interface AdminPanelProps {
   }) => Promise<string | void>;
   onDeleteBrand: (brand: Brand) => Promise<void>;
   onRestoreBrand: (brandId: string) => Promise<void>;
+  overriddenBuiltInBrandIds?: Set<string>;
+  onResetBrandDefaults?: (brandId: string) => Promise<void>;
   onOpenCreateCode: (preset?: { brandId?: string; category?: FaultCategory }) => void;
   onOpenEditCode: (code: ErrorCode) => void;
   onDeleteAnyCode: (code: ErrorCode) => Promise<void>;
@@ -144,6 +146,8 @@ export function AdminPanel({
   onSaveBrand,
   onDeleteBrand,
   onRestoreBrand,
+  overriddenBuiltInBrandIds,
+  onResetBrandDefaults,
   onOpenCreateCode,
   onOpenEditCode,
   onDeleteAnyCode,
@@ -227,6 +231,7 @@ export function AdminPanel({
   const [newSeriesByBrand, setNewSeriesByBrand] = useState<Record<string, string>>({});
   const [busyBrandId, setBusyBrandId] = useState<string | null>(null);
   const [confirmDeleteBrandId, setConfirmDeleteBrandId] = useState<string | null>(null);
+  const [confirmResetBrandId, setConfirmResetBrandId] = useState<string | null>(null);
   const [brandSearch, setBrandSearch] = useState('');
 
   // Team Logs edit state
@@ -1763,6 +1768,11 @@ export function AdminPanel({
                             {t('مضافة', 'Ajoutée', 'Custom')}
                           </span>
                         )}
+                        {!b.isCustom && overriddenBuiltInBrandIds?.has(b.id) && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                            {t('معدّلة', 'Modifiée', 'Edited')}
+                          </span>
+                        )}
                         {b.origin && (
                           <span className="text-xs text-slate-500 dark:text-slate-400">
                             · {b.origin}
@@ -2095,6 +2105,46 @@ export function AdminPanel({
                         {t('إضافة', 'Ajouter', 'Add')}
                       </button>
 
+                      {!b.isCustom &&
+                        overriddenBuiltInBrandIds?.has(b.id) &&
+                        onResetBrandDefaults && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              if (confirmResetBrandId !== b.id) {
+                                setConfirmDeleteBrandId(null);
+                                setConfirmResetBrandId(b.id);
+                                return;
+                              }
+                              setBusyBrandId(b.id);
+                              try {
+                                await onResetBrandDefaults(b.id);
+                                setConfirmResetBrandId(null);
+                              } finally {
+                                setBusyBrandId(null);
+                              }
+                            }}
+                            title={t(
+                              'استعادة القسم الأصلي وإلغاء كل التعديلات',
+                              'Restaurer la marque d’origine et annuler les modifications',
+                              'Restore built-in defaults and clear overrides'
+                            )}
+                            className={`inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                              confirmResetBrandId === b.id
+                                ? 'border-amber-600 bg-amber-600 text-white hover:bg-amber-700'
+                                : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                            }`}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>
+                              {confirmResetBrandId === b.id
+                                ? t('تأكيد', 'OK', 'OK')
+                                : t('استعادة الأصل', 'Réinitialiser', 'Reset')}
+                            </span>
+                          </button>
+                        )}
+
                       <button
                         type="button"
                         disabled={isBusy}
@@ -2110,6 +2160,7 @@ export function AdminPanel({
                         disabled={isBusy}
                         onClick={async () => {
                           if (confirmDeleteBrandId !== b.id) {
+                            setConfirmResetBrandId(null);
                             setConfirmDeleteBrandId(b.id);
                             return;
                           }

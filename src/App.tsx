@@ -112,6 +112,7 @@ import {
 } from './data/translations';
 import { getLocalizedErrorCode } from './data/errorCodesFr';
 import {
+  foldSeriesKey,
   getAppDisplayName,
   getLogoInitial,
   getSafeHeroImageUrl,
@@ -244,6 +245,7 @@ export default function App() {
   const [brandLogoBusy, setBrandLogoBusy] = useState(false);
   const [showSeriesRenameEditor, setShowSeriesRenameEditor] = useState(false);
   const [seriesRenameDraft, setSeriesRenameDraft] = useState('');
+  const [seriesRenameError, setSeriesRenameError] = useState<string | null>(null);
   const [confirmSectionDelete, setConfirmSectionDelete] = useState(false);
   const [confirmDeleteCodeId, setConfirmDeleteCodeId] = useState<string | null>(null);
   const [sectionActionBusy, setSectionActionBusy] = useState(false);
@@ -289,6 +291,27 @@ export default function App() {
 
   // Merge built-in brands with admin-managed custom brands, overrides & soft-deletes
   const builtInBrandIdSet = useMemo(() => new Set(BRANDS.map((b) => b.id)), []);
+  const builtInCodeBrandById = useMemo(
+    () => new Map(ERROR_CODES.map((c) => [c.id, c.brandId])),
+    []
+  );
+
+  // Track which built-in brands have any Firestore override (brand doc or code override/deletion)
+  const overriddenBuiltInBrandIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of customBrands) {
+      if (builtInBrandIdSet.has(b.id)) set.add(b.id);
+    }
+    for (const c of customCodes) {
+      const originalBrandId = builtInCodeBrandById.get(c.id);
+      if (originalBrandId) {
+        set.add(originalBrandId);
+      } else if (c.isOverride && builtInBrandIdSet.has(c.brandId)) {
+        set.add(c.brandId);
+      }
+    }
+    return set;
+  }, [customBrands, customCodes, builtInBrandIdSet, builtInCodeBrandById]);
 
   const { allBrands, hiddenBuiltInBrands, hiddenBrandIdSet } = useMemo(() => {
     const customMap = new Map(customBrands.map((b) => [b.id, b]));
@@ -689,7 +712,7 @@ export default function App() {
   useEffect(() => {
     if (!authReady || !currentUid || !isAuthorized) return;
     const path = 'customErrorCodes';
-    const q = query(collection(db, path), limit(200));
+    const q = query(collection(db, path), limit(1000));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -1343,6 +1366,49 @@ export default function App() {
     }
   };
 
+  /** Reset a built-in brand and all overrides/deletions of its original error codes back to defaults. */
+  const handleResetBuiltInBrandToDefaults = async (brandId: string) => {
+    if (!isAdmin || !builtInBrandIdSet.has(brandId)) return;
+
+    const builtInIdsForBrand = new Set(
+      ERROR_CODES.filter((c) => c.brandId === brandId).map((c) => c.id)
+    );
+    const codeDocsToDelete = customCodes.filter(
+      (c) => builtInIdsForBrand.has(c.id) || (c.brandId === brandId && c.isOverride)
+    );
+    const hasBrandOverrideDoc = customBrands.some((b) => b.id === brandId);
+
+    const refsToDelete = [
+      ...codeDocsToDelete.map((c) => doc(db, 'customErrorCodes', c.id)),
+      ...(hasBrandOverrideDoc ? [doc(db, 'customBrands', brandId)] : []),
+    ];
+
+    if (refsToDelete.length > 0) {
+      try {
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+          const batch = writeBatch(db);
+          for (const ref of refsToDelete.slice(i, i + CHUNK_SIZE)) {
+            batch.delete(ref);
+          }
+          await batch.commit();
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `customBrands/${brandId}`);
+        return;
+      }
+    }
+
+    if (brandFilter === brandId) {
+      setSeriesFilter('all');
+      setModelFilter('all');
+      setConfirmSectionDelete(false);
+      setShowSeriesRenameEditor(false);
+      setSeriesRenameDraft('');
+      setSeriesRenameError(null);
+    }
+  };
+
   const handleQuickAddSeries = async (brand: Brand, seriesName: string, modelsInput?: string) => {
     const clean = seriesName.trim().slice(0, 60);
     if (!clean) return;
@@ -1469,7 +1535,24 @@ export default function App() {
     const isGeneral = oldSeriesKey === GENERAL_SERIES_KEY;
     if (!isGeneral && oldSeriesKey.trim() === cleanName) return;
 
-    const oldLower = oldSeriesKey.trim().toLowerCase();
+    const oldFold = foldSeriesKey(oldSeriesKey);
+    const newFold = foldSeriesKey(cleanName);
+    const existingBrandSeries = seriesByBrand[brand.id] ?? [];
+    const collidesWithOtherSeries = existingBrandSeries.some(
+      (s) => foldSeriesKey(s) === newFold && (isGeneral || foldSeriesKey(s) !== oldFold)
+    );
+    if (collidesWithOtherSeries) {
+      setSeriesRenameError(
+        t(
+          'يوجد قسم آخر بنفس هذا الاسم. اختر اسماً مختلفاً لتجنب اختلاط الأكواد.',
+          'Une autre série porte déjà ce nom. Choisissez un nom différent pour éviter tout mélange.',
+          'Another series already has this name. Choose a different name to avoid mixing codes.'
+        )
+      );
+      return;
+    }
+    setSeriesRenameError(null);
+
     const newKey = normalizeSeriesKey(cleanName);
     const oldKey = normalizeSeriesKey(oldSeriesKey);
     const existingDocIds = new Set(customCodes.map((c) => c.id));
@@ -1477,7 +1560,7 @@ export default function App() {
     const matchingCodes = allErrorCodes.filter((c) => {
       if (c.brandId !== brand.id) return false;
       const s = (c.series ?? '').trim();
-      return isGeneral ? !s : s.toLowerCase() === oldLower;
+      return isGeneral ? !s : foldSeriesKey(s) === oldFold;
     });
 
     try {
@@ -1514,13 +1597,13 @@ export default function App() {
     const pushUnique = (val: string) => {
       const tVal = val.trim();
       if (!tVal) return;
-      const k = tVal.toLowerCase();
+      const k = foldSeriesKey(tVal);
       if (seen.has(k)) return;
       seen.add(k);
       nextSeries.push(tVal);
     };
     for (const s of currentSeries) {
-      if (!isGeneral && s.trim().toLowerCase() === oldLower) {
+      if (!isGeneral && foldSeriesKey(s) === oldFold) {
         pushUnique(cleanName);
       } else {
         pushUnique(s);
@@ -1570,13 +1653,13 @@ export default function App() {
   const handleDeleteSection = async (brand: Brand, seriesKey: string) => {
     if (!profile || !isAdmin) return;
     const isGeneral = seriesKey === GENERAL_SERIES_KEY;
-    const targetLower = seriesKey.trim().toLowerCase();
+    const targetFold = foldSeriesKey(seriesKey);
     const existingDocIds = new Set(customCodes.map((c) => c.id));
 
     const matchingCodes = allErrorCodes.filter((c) => {
       if (c.brandId !== brand.id) return false;
       const s = (c.series ?? '').trim();
-      return isGeneral ? !s : s.toLowerCase() === targetLower;
+      return isGeneral ? !s : foldSeriesKey(s) === targetFold;
     });
     const deletedIdSet = new Set(matchingCodes.map((c) => c.id));
 
@@ -1629,7 +1712,7 @@ export default function App() {
       setSeriesFilter('all');
       setModelFilter('all');
       const remainingNamedSeries = (seriesByBrand[brand.id] ?? []).filter(
-        (s) => isGeneral || s.trim().toLowerCase() !== targetLower
+        (s) => isGeneral || foldSeriesKey(s) !== targetFold
       );
       if (remainingNamedSeries.length > 0) {
         setBrowseStep('series');
@@ -2171,7 +2254,7 @@ export default function App() {
         map[brandId] = [];
         seen[brandId] = new Set();
       }
-      const key = clean.toLowerCase();
+      const key = foldSeriesKey(clean);
       if (!seen[brandId].has(key)) {
         seen[brandId].add(key);
         map[brandId].push(clean);
@@ -2232,7 +2315,7 @@ export default function App() {
     for (const c of allErrorCodes) {
       if (c.brandId !== brandFilter) continue;
       if (c.series?.trim()) {
-        const key = c.series.trim().toLowerCase();
+        const key = foldSeriesKey(c.series);
         counts[key] = (counts[key] ?? 0) + 1;
       } else {
         unassigned += 1;
@@ -2261,7 +2344,7 @@ export default function App() {
         if (c.brandId !== brandFilter) return false;
         if (seriesFilter === GENERAL_SERIES_KEY) return !(c.series ?? '').trim();
         if (seriesFilter !== 'all') {
-          return (c.series ?? '').trim().toLowerCase() === seriesFilter.toLowerCase();
+          return foldSeriesKey(c.series ?? '') === foldSeriesKey(seriesFilter);
         }
         return true;
       })
@@ -2288,7 +2371,7 @@ export default function App() {
         if ((item.series ?? '').trim().length > 0) return false;
       } else if (
         seriesFilter !== 'all' &&
-        (item.series ?? '').trim().toLowerCase() !== seriesFilter.toLowerCase()
+        foldSeriesKey(item.series ?? '') !== foldSeriesKey(seriesFilter)
       ) {
         return false;
       }
@@ -3114,6 +3197,10 @@ export default function App() {
                 onRenameSeries={handleRenameSection}
                 onDeleteSection={handleDeleteSection}
                 onDeleteBrand={handleDeleteAnyBrand}
+                hasBuiltInOverrides={
+                  !activeBrand.isCustom && overriddenBuiltInBrandIds.has(activeBrand.id)
+                }
+                onResetBrandToDefaults={(b) => handleResetBuiltInBrandToDefaults(b.id)}
                 onUpdateBrandLogo={handleUpdateBrandLogo}
                 onUpdateSeriesLogo={handleUpdateSeriesLogo}
                 onAddBrandModel={handleAddBrandModel}
@@ -3507,7 +3594,10 @@ export default function App() {
                           type="text"
                           maxLength={60}
                           value={seriesRenameDraft}
-                          onChange={(e) => setSeriesRenameDraft(e.target.value)}
+                          onChange={(e) => {
+                            setSeriesRenameDraft(e.target.value);
+                            setSeriesRenameError(null);
+                          }}
                           placeholder={
                             seriesFilter === GENERAL_SERIES_KEY || seriesFilter === 'all'
                               ? t(
@@ -3536,12 +3626,18 @@ export default function App() {
                           onClick={() => {
                             setShowSeriesRenameEditor(false);
                             setSeriesRenameDraft('');
+                            setSeriesRenameError(null);
                           }}
                           className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                           aria-label={t('إغلاق', 'Fermer', 'Close')}
                         >
                           <X className="h-4 w-4" />
                         </button>
+                        {seriesRenameError && (
+                          <p className="w-full text-xs font-medium text-red-600 dark:text-red-400">
+                            {seriesRenameError}
+                          </p>
+                        )}
                       </form>
                     )}
 
@@ -4395,6 +4491,8 @@ export default function App() {
                 onSaveBrand={handleSaveBrand}
                 onDeleteBrand={handleDeleteAnyBrand}
                 onRestoreBrand={handleRestoreBrand}
+                overriddenBuiltInBrandIds={overriddenBuiltInBrandIds}
+                onResetBrandDefaults={handleResetBuiltInBrandToDefaults}
                 onOpenCreateCode={(preset) => openCreateCodeModal(preset)}
                 onOpenEditCode={openEditCodeModal}
                 onDeleteAnyCode={handleDeleteOrHideCode}

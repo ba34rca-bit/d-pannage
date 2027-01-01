@@ -76,6 +76,16 @@ export function normalizeSeriesKey(seriesName: string): string {
   return seriesName.trim().toLowerCase().slice(0, 60);
 }
 
+/** Accent- and case-insensitive key for duplicate detection and safe series matching. */
+export function foldSeriesKey(seriesName: string): string {
+  return seriesName
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
 export function sanitizeSeriesLogos(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};
