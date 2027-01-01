@@ -78,7 +78,12 @@ export const BRANDS: Brand[] = [
     nameEn: 'LG',
     origin: 'كوريا الجنوبية',
     commonTypes: ['إنفرتر', 'سبليت', 'كاسيت', 'VRF'],
-    codeFormatHint: 'CH01 – CH67 أو وميض LED',
+    codeFormatHint: 'CH01–CH10 / CH21–CH73',
+    series: ['Multi Inverter'],
+    models: ['MU2M17~MU3M21', 'MU4M27~FM56AH', 'FM41AH~FM57AH'],
+    seriesModels: {
+      'multi inverter': ['MU2M17~MU3M21', 'MU4M27~FM56AH', 'FM41AH~FM57AH'],
+    },
   },
   {
     id: 'samsung',

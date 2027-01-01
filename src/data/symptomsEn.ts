@@ -25,7 +25,7 @@ export const SYMPTOM_FLOWS_EN: SymptomFlow[] = [
                   'Pressure-test with dry nitrogen to locate and fix the leak before charging by weight.',
                 ],
                 relatedComponent: 'refrigerant_pipes',
-                relatedCodeIds: ['dai-u0', 'lg-ch38', 'car-ec', 'mid-ec'],
+                relatedCodeIds: ['dai-u0', 'lg-ch24', 'car-ec', 'mid-ec'],
               },
             },
             {

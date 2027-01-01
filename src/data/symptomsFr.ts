@@ -25,7 +25,7 @@ export const SYMPTOM_FLOWS_FR: SymptomFlow[] = [
                   'Mettre le circuit sous pression d’azote pour localiser et réparer la fuite avant de recharger au poids.',
                 ],
                 relatedComponent: 'refrigerant_pipes',
-                relatedCodeIds: ['dai-u0', 'lg-ch38', 'car-ec', 'mid-ec'],
+                relatedCodeIds: ['dai-u0', 'lg-ch24', 'car-ec', 'mid-ec'],
               },
             },
             {

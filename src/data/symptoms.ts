@@ -51,7 +51,7 @@ export const SYMPTOM_FLOWS: SymptomFlow[] = [
                   'اضغط الدائرة بالنيتروجين لمعرفة مكان التسريب وإصلاحه قبل إعادة الشحن بالوزن.',
                 ],
                 relatedComponent: 'refrigerant_pipes',
-                relatedCodeIds: ['dai-u0', 'lg-ch38', 'car-ec', 'mid-ec'],
+                relatedCodeIds: ['dai-u0', 'lg-ch24', 'car-ec', 'mid-ec'],
               },
             },
             {

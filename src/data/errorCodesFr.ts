@@ -41,6 +41,10 @@ import {
   IRIS_ARMOIRE_ONOFF_FR,
 } from './irisArmoireOnOffCodes';
 import { KIOWA_INVERTER_EN, KIOWA_INVERTER_FR } from './kiowaCodes';
+import {
+  LG_MULTI_INVERTER_EN,
+  LG_MULTI_INVERTER_FR,
+} from './lgMultiInverterCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -54,15 +58,6 @@ interface ErrorCodeOverride {
 }
 
 export const ERROR_CODES_FR: Record<string, ErrorCodeOverride> = {
-  'lg-ch01': { title: 'Défaut sonde d’ambiance intérieure (Indoor Air Sensor)', summary: 'Coupure, court-circuit ou dérive hors plage de la thermistance mesurant l’air repris.' },
-  'lg-ch02': { title: 'Défaut sonde batterie évaporateur (Pipe In Sensor)', summary: 'La carte ne lit pas correctement la température de l’échangeur intérieur ; risque de givrage.' },
-  'lg-ch05': { title: 'Erreur de communication intérieure / extérieure', summary: 'Absence ou corruption du signal série entre la carte intérieure et la carte extérieure.' },
-  'lg-ch10': { title: 'Arrêt ou défaut vitesse ventilateur intérieur (BLDC)', summary: 'Vitesse insuffisante, blocage mécanique ou perte du signal de retour (FG/Hall).' },
-  'lg-ch21': { title: 'Surintensité compresseur / défaut module IPM (DC Peak)', summary: 'Pic de courant continu ou court-circuit détecté sur le module de puissance Inverter.' },
-  'lg-ch32': { title: 'Température refoulement compresseur élevée', summary: 'La sonde de refoulement dépasse le seuil limite (manque de gaz, condenseur sale ou surchauffe).' },
-  'lg-ch38': { title: 'Manque de réfrigérant ou suspicion de fuite', summary: 'Écart insuffisant entre la température de batterie et l’ambiance pendant le refroidissement.' },
-  'lg-ch67': { title: 'Blocage ou arrêt ventilateur extérieur', summary: 'Rotation anormale ou défaut de retour tachymétrique du moteur ventilateur condenseur.' },
-
   'sam-e101': { title: 'Échec de communication int./ext. (No Response)', summary: 'L’unité intérieure ne reçoit aucune réponse de la carte extérieure après la temporisation.' },
   'sam-e121': { title: 'Défaut sonde température ambiance (Indoor Temp)', summary: 'Circuit ouvert ou court-circuit détecté sur la sonde d’air intérieur.' },
   'sam-e122': { title: 'Défaut sonde évaporateur entrée (Eva-In Sensor)', summary: 'Lecture anormale ou sonde débranchée sur la batterie intérieure.' },
@@ -146,15 +141,6 @@ export const ERROR_CODES_FR: Record<string, ErrorCodeOverride> = {
 };
 
 export const ERROR_CODES_EN: Record<string, ErrorCodeOverride> = {
-  'lg-ch01': { title: 'Indoor Air Temp Sensor Fault', summary: 'Open circuit, short circuit, or out-of-range return air thermistor reading.' },
-  'lg-ch02': { title: 'Indoor Evaporator Coil Sensor Fault (Pipe In)', summary: 'Control board cannot read the indoor coil temperature correctly; icing risk.' },
-  'lg-ch05': { title: 'Indoor / Outdoor Communication Error', summary: 'Missing or corrupted serial signal between indoor and outdoor control boards.' },
-  'lg-ch10': { title: 'Indoor Fan Motor Fault / Low Speed (BLDC)', summary: 'Low RPM, mechanical jam, or missing Hall/FG feedback signal.' },
-  'lg-ch21': { title: 'Compressor Overcurrent / IPM Fault (DC Peak)', summary: 'DC peak current or short detected on the Inverter power module.' },
-  'lg-ch32': { title: 'High Compressor Discharge Temperature', summary: 'Discharge pipe sensor exceeded limit (low charge, dirty condenser, or overheating).' },
-  'lg-ch38': { title: 'Low Refrigerant / Possible Leak', summary: 'Insufficient temperature difference between indoor coil and room air in cooling mode.' },
-  'lg-ch67': { title: 'Outdoor Fan Motor Locked / Stopped', summary: 'Abnormal rotation or missing tachometer feedback from the condenser fan motor.' },
-
   'sam-e101': { title: 'Indoor / Outdoor Communication Failure', summary: 'Indoor unit receives no response from outdoor board after timeout.' },
   'sam-e121': { title: 'Indoor Room Temp Sensor Fault', summary: 'Open or short circuit detected on the indoor air thermistor.' },
   'sam-e122': { title: 'Indoor Evaporator-In Sensor Fault', summary: 'Abnormal reading or unplugged sensor on the indoor coil.' },
@@ -454,6 +440,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       TRIBOSS_INVERTER1_EN[code.id] ??
       TRIBOSS_INVERTER2_EN[code.id] ??
       KIOWA_INVERTER_EN[code.id] ??
+      LG_MULTI_INVERTER_EN[code.id] ??
       GEANT_FROSTINE_EN[code.id] ??
       TCL_INVERTER_EN[code.id];
     if (!ov) return code;
@@ -486,6 +473,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     TRIBOSS_INVERTER1_FR[code.id] ??
     TRIBOSS_INVERTER2_FR[code.id] ??
     KIOWA_INVERTER_FR[code.id] ??
+    LG_MULTI_INVERTER_FR[code.id] ??
     GEANT_FROSTINE_FR[code.id] ??
     TCL_INVERTER_FR[code.id];
   if (!ov) return code;
