@@ -38,6 +38,19 @@ export const BRANDS: Brand[] = [
     series: ['Inverter 1', 'Inverter 2'],
   },
   {
+    id: 'kiowa',
+    nameAr: 'كيووا',
+    nameEn: 'KIOWA',
+    origin: '',
+    commonTypes: ['سبليت', 'إنفرتر'],
+    codeFormatHint: 'E0–E4 / E6–E9 / EA / EE / EF / EH',
+    series: ['Inverter'],
+    models: ['24-KW12-INV-T3'],
+    seriesModels: {
+      inverter: ['24-KW12-INV-T3'],
+    },
+  },
+  {
     id: 'tcl',
     nameAr: 'تي سي إل',
     nameEn: 'TCL',

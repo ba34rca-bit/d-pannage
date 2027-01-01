@@ -40,6 +40,7 @@ import {
   IRIS_ARMOIRE_ONOFF_EN,
   IRIS_ARMOIRE_ONOFF_FR,
 } from './irisArmoireOnOffCodes';
+import { KIOWA_INVERTER_EN, KIOWA_INVERTER_FR } from './kiowaCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -452,6 +453,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       IRIS_ARMOIRE_ONOFF_EN[code.id] ??
       TRIBOSS_INVERTER1_EN[code.id] ??
       TRIBOSS_INVERTER2_EN[code.id] ??
+      KIOWA_INVERTER_EN[code.id] ??
       GEANT_FROSTINE_EN[code.id] ??
       TCL_INVERTER_EN[code.id];
     if (!ov) return code;
@@ -483,6 +485,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     IRIS_ARMOIRE_ONOFF_FR[code.id] ??
     TRIBOSS_INVERTER1_FR[code.id] ??
     TRIBOSS_INVERTER2_FR[code.id] ??
+    KIOWA_INVERTER_FR[code.id] ??
     GEANT_FROSTINE_FR[code.id] ??
     TCL_INVERTER_FR[code.id];
   if (!ov) return code;
