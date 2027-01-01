@@ -34,8 +34,8 @@ export const BRANDS: Brand[] = [
     nameEn: 'TRIBOSS',
     origin: '',
     commonTypes: ['سبليت', 'إنفرتر', 'دولابي'],
-    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L1',
-    series: ['Inverter 1'],
+    codeFormatHint: 'E0–Eb / F0–FF / P1–PF / L1',
+    series: ['Inverter 1', 'Inverter 2'],
   },
   {
     id: 'tcl',
