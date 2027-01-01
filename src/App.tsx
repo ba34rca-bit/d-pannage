@@ -105,7 +105,6 @@ import { GeantArticoReferenceTables } from './components/GeantArticoReferenceTab
 import { GeantFrostineReferenceTables } from './components/GeantFrostineReferenceTables';
 import { DaikinReferenceTables } from './components/DaikinReferenceTables';
 import { MaxwellReferenceTable } from './components/MaxwellReferenceTable';
-import { TribossInverter2ReferenceTables } from './components/TribossInverter2ReferenceTables';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -4412,10 +4411,6 @@ export default function App() {
                   !onlyBookmarks && (
                     <GeantArticoReferenceTables lang={lang} titleLabel="TRIBOSS Inverter 1" />
                   )}
-
-                {brandFilter === 'triboss' &&
-                  foldSeriesKey(seriesFilter) === 'inverter 2' &&
-                  !onlyBookmarks && <TribossInverter2ReferenceTables lang={lang} />}
 
                 {brandFilter === 'tcl' &&
                   seriesFilter.trim().toLowerCase() === 'inverter' &&
