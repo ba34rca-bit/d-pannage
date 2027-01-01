@@ -18,6 +18,8 @@ import {
   GEANT_ARTICO_FR,
   IRIS_AZAO_EN,
   IRIS_AZAO_FR,
+  TRIBOSS_INVERTER1_EN,
+  TRIBOSS_INVERTER1_FR,
 } from './geantArticoCodes';
 import {
   GEANT_FROSTINE_EN,
@@ -442,6 +444,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       MIDEA_ARMOIRE_EN[code.id] ??
       GEANT_ARTICO_EN[code.id] ??
       IRIS_AZAO_EN[code.id] ??
+      TRIBOSS_INVERTER1_EN[code.id] ??
       GEANT_FROSTINE_EN[code.id] ??
       TCL_INVERTER_EN[code.id];
     if (!ov) return code;
@@ -470,6 +473,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     MIDEA_ARMOIRE_FR[code.id] ??
     GEANT_ARTICO_FR[code.id] ??
     IRIS_AZAO_FR[code.id] ??
+    TRIBOSS_INVERTER1_FR[code.id] ??
     GEANT_FROSTINE_FR[code.id] ??
     TCL_INVERTER_FR[code.id];
   if (!ov) return code;

@@ -4406,6 +4406,12 @@ export default function App() {
                     <GeantArticoReferenceTables lang={lang} titleLabel="iRIS AZAO" />
                   )}
 
+                {brandFilter === 'triboss' &&
+                  foldSeriesKey(seriesFilter) === 'inverter 1' &&
+                  !onlyBookmarks && (
+                    <GeantArticoReferenceTables lang={lang} titleLabel="TRIBOSS Inverter 1" />
+                  )}
+
                 {brandFilter === 'tcl' &&
                   seriesFilter.trim().toLowerCase() === 'inverter' &&
                   !onlyBookmarks && (

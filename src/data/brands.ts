@@ -29,6 +29,15 @@ export const BRANDS: Brand[] = [
     series: ['AZAO'],
   },
   {
+    id: 'triboss',
+    nameAr: 'تريبوس',
+    nameEn: 'TRIBOSS',
+    origin: '',
+    commonTypes: ['سبليت', 'إنفرتر', 'دولابي'],
+    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L1',
+    series: ['Inverter 1'],
+  },
+  {
     id: 'tcl',
     nameAr: 'تي سي إل',
     nameEn: 'TCL',

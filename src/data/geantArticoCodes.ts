@@ -1572,6 +1572,59 @@ export const IRIS_AZAO_EN: Record<string, GeantArticoLocaleEntry> = Object.fromE
   ])
 );
 
+export const TRIBOSS_INVERTER1_CODES: ErrorCode[] = RAW_GEANT_ARTICO_ENTRIES.map((entry) => ({
+  id: `triboss-inv1-${entry.code.toLowerCase()}`,
+  code: entry.code,
+  brandId: 'triboss',
+  systemType: 'split',
+  series: 'Inverter 1',
+  model: entry.modelNote,
+  category: entry.category,
+  severity: entry.severity,
+  componentId: entry.componentId,
+  title: entry.titleAr,
+  summary: entry.summaryAr,
+  causes: entry.causesAr,
+  checkSteps: entry.stepsAr,
+  safetyNote: DEFAULT_SAFETY_AR,
+  commonPart: entry.partAr,
+  ledBlink: entry.ledAr,
+  measurements: entry.measurementsAr ?? [],
+  unitTypes: ['سبليت (Wall-Mounted)', 'دولابي (Floor Standing)'],
+}));
+
+export const TRIBOSS_INVERTER1_FR: Record<string, GeantArticoLocaleEntry> = Object.fromEntries(
+  RAW_GEANT_ARTICO_ENTRIES.map((entry) => [
+    `triboss-inv1-${entry.code.toLowerCase()}`,
+    {
+      title: entry.titleFr,
+      summary: entry.summaryFr,
+      causes: entry.causesFr,
+      checkSteps: entry.stepsFr,
+      safetyNote: DEFAULT_SAFETY_FR,
+      commonPart: entry.partFr,
+      ledBlink: entry.ledFr,
+      measurements: entry.measurementsFr,
+    },
+  ])
+);
+
+export const TRIBOSS_INVERTER1_EN: Record<string, GeantArticoLocaleEntry> = Object.fromEntries(
+  RAW_GEANT_ARTICO_ENTRIES.map((entry) => [
+    `triboss-inv1-${entry.code.toLowerCase()}`,
+    {
+      title: entry.titleEn,
+      summary: entry.summaryEn,
+      causes: entry.causesEn,
+      checkSteps: entry.stepsEn,
+      safetyNote: DEFAULT_SAFETY_EN,
+      commonPart: entry.partEn,
+      ledBlink: entry.ledEn,
+      measurements: entry.measurementsEn,
+    },
+  ])
+);
+
 /**
  * Exact 18-row Inverter ODU LED fault table (LED1, LED2, LED3)
  * Legend: OFF = O, ON = ●, FLASH = ★ (twinkle)

@@ -8,7 +8,11 @@ import {
 } from './mideaCondorReferenceData';
 import { GREE_INVERTER_CODES, NARDI_INVERTER_CODES } from './greeInverterCodes';
 import { MIDEA_ARMOIRE_CODES } from './mideaArmoireCodes';
-import { GEANT_ARTICO_CODES, IRIS_AZAO_CODES } from './geantArticoCodes';
+import {
+  GEANT_ARTICO_CODES,
+  IRIS_AZAO_CODES,
+  TRIBOSS_INVERTER1_CODES,
+} from './geantArticoCodes';
 import { GEANT_FROSTINE_CODES, TCL_INVERTER_CODES } from './geantFrostineCodes';
 import { DAIKIN_CODES } from './daikinSmts3Data';
 import { MAXWELL_INVERTER_CODES } from './maxwellInverterCodes';
@@ -23,6 +27,7 @@ export const ERROR_CODES: ErrorCode[] = [
   ...GEANT_ARTICO_CODES,
   ...GEANT_FROSTINE_CODES,
   ...IRIS_AZAO_CODES,
+  ...TRIBOSS_INVERTER1_CODES,
   ...TCL_INVERTER_CODES,
   ...GREE_INVERTER_CODES,
   ...NARDI_INVERTER_CODES,
