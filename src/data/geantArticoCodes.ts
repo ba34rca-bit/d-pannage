@@ -1519,6 +1519,59 @@ export const GEANT_ARTICO_EN: Record<string, GeantArticoLocaleEntry> = Object.fr
   ])
 );
 
+export const IRIS_AZAO_CODES: ErrorCode[] = RAW_GEANT_ARTICO_ENTRIES.map((entry) => ({
+  id: `iris-azao-${entry.code.toLowerCase()}`,
+  code: entry.code,
+  brandId: 'iris',
+  systemType: 'split',
+  series: 'AZAO',
+  model: entry.modelNote,
+  category: entry.category,
+  severity: entry.severity,
+  componentId: entry.componentId,
+  title: entry.titleAr,
+  summary: entry.summaryAr,
+  causes: entry.causesAr,
+  checkSteps: entry.stepsAr,
+  safetyNote: DEFAULT_SAFETY_AR,
+  commonPart: entry.partAr,
+  ledBlink: entry.ledAr,
+  measurements: entry.measurementsAr ?? [],
+  unitTypes: ['سبليت (Wall-Mounted)', 'دولابي (Floor Standing)'],
+}));
+
+export const IRIS_AZAO_FR: Record<string, GeantArticoLocaleEntry> = Object.fromEntries(
+  RAW_GEANT_ARTICO_ENTRIES.map((entry) => [
+    `iris-azao-${entry.code.toLowerCase()}`,
+    {
+      title: entry.titleFr,
+      summary: entry.summaryFr,
+      causes: entry.causesFr,
+      checkSteps: entry.stepsFr,
+      safetyNote: DEFAULT_SAFETY_FR,
+      commonPart: entry.partFr,
+      ledBlink: entry.ledFr,
+      measurements: entry.measurementsFr,
+    },
+  ])
+);
+
+export const IRIS_AZAO_EN: Record<string, GeantArticoLocaleEntry> = Object.fromEntries(
+  RAW_GEANT_ARTICO_ENTRIES.map((entry) => [
+    `iris-azao-${entry.code.toLowerCase()}`,
+    {
+      title: entry.titleEn,
+      summary: entry.summaryEn,
+      causes: entry.causesEn,
+      checkSteps: entry.stepsEn,
+      safetyNote: DEFAULT_SAFETY_EN,
+      commonPart: entry.partEn,
+      ledBlink: entry.ledEn,
+      measurements: entry.measurementsEn,
+    },
+  ])
+);
+
 /**
  * Exact 18-row Inverter ODU LED fault table (LED1, LED2, LED3)
  * Legend: OFF = O, ON = ●, FLASH = ★ (twinkle)

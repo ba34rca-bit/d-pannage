@@ -4400,6 +4400,12 @@ export default function App() {
                     foldSeriesKey(seriesFilter) === 'geant frostine') &&
                   !onlyBookmarks && <GeantFrostineReferenceTables lang={lang} />}
 
+                {brandFilter === 'iris' &&
+                  foldSeriesKey(seriesFilter) === 'azao' &&
+                  !onlyBookmarks && (
+                    <GeantArticoReferenceTables lang={lang} titleLabel="iRIS AZAO" />
+                  )}
+
                 {brandFilter === 'tcl' &&
                   seriesFilter.trim().toLowerCase() === 'inverter' &&
                   !onlyBookmarks && (

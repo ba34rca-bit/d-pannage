@@ -10,6 +10,7 @@ import {
 
 interface GeantArticoReferenceTablesProps {
   lang: AppLanguage;
+  titleLabel?: string;
 }
 
 type RefTab = 'odu_led' | 'sensors' | 'compat';
@@ -52,7 +53,10 @@ function OduLedCell({ state }: { state: GeantOduLedState }) {
   );
 }
 
-export function GeantArticoReferenceTables({ lang }: GeantArticoReferenceTablesProps) {
+export function GeantArticoReferenceTables({
+  lang,
+  titleLabel = 'Géant Artico',
+}: GeantArticoReferenceTablesProps) {
   const [activeTab, setActiveTab] = useState<RefTab>('odu_led');
   const isAr = lang === 'ar';
 
@@ -80,18 +84,18 @@ export function GeantArticoReferenceTables({ lang }: GeantArticoReferenceTablesP
   return (
     <section
       aria-label={t(
-        'جداول المرجع التقني لمكيف Géant Artico',
-        'Tableaux de référence technique Géant Artico',
-        'Géant Artico technical reference tables'
+        `جداول المرجع التقني لمكيف ${titleLabel}`,
+        `Tableaux de référence technique ${titleLabel}`,
+        `${titleLabel} technical reference tables`
       )}
       className="card-elevated mt-4 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#0f1724]"
     >
       <div className="border-b border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/70">
         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
           {t(
-            'المراجع التقنية — Géant Artico (إنفرتر / ON-OFF)',
-            'Références techniques — Géant Artico (Inverter / ON-OFF)',
-            'Technical Reference — Géant Artico (Inverter / ON-OFF)'
+            `المراجع التقنية — ${titleLabel} (إنفرتر / ON-OFF)`,
+            `Références techniques — ${titleLabel} (Inverter / ON-OFF)`,
+            `Technical Reference — ${titleLabel} (Inverter / ON-OFF)`
           )}
         </h3>
         <div className="mt-2.5 flex flex-wrap gap-1.5">

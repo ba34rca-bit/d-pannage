@@ -20,6 +20,15 @@ export const BRANDS: Brand[] = [
     series: ['Artico', 'Frostine'],
   },
   {
+    id: 'iris',
+    nameAr: 'إيريس',
+    nameEn: 'iRIS',
+    origin: 'الجزائر',
+    commonTypes: ['سبليت', 'إنفرتر', 'دولابي'],
+    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L1',
+    series: ['AZAO'],
+  },
+  {
     id: 'tcl',
     nameAr: 'تي سي إل',
     nameEn: 'TCL',
