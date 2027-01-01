@@ -1474,7 +1474,7 @@ export const GEANT_FROSTINE_CODES: ErrorCode[] = RAW_FROSTINE_ENTRIES.map((entry
   code: entry.code,
   brandId: 'geant',
   systemType: 'split',
-  series: 'Géant Frostine',
+  series: 'Frostine',
   category: entry.category,
   severity: entry.severity,
   componentId: entry.componentId,

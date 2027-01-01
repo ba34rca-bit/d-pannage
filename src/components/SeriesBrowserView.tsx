@@ -485,6 +485,36 @@ export function SeriesBrowserView({
           )}
         </div>
 
+        {/* Prominent restore banner when a built-in brand has saved DB overrides or extra codes */}
+        {isAdmin && !brand.isCustom && hasBuiltInOverrides && onResetBrandToDefaults && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-300/90 bg-amber-50/80 px-3.5 py-2.5 dark:border-amber-800/80 dark:bg-amber-950/35">
+            <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+              {t(
+                `توجد تعديلات أو أكواد مضافة محفوظة في قاعدة البيانات لقسم ${brandName}. اضغط لاستعادة السلاسل والأكواد الأصلية فقط.`,
+                `Des modifications enregistrées affectent ${brandName}. Cliquez pour restaurer uniquement les séries et codes d’origine.`,
+                `Saved database edits affect ${brandName}. Click to restore only the original built-in series and codes.`
+              )}
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleResetBrandClick()}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition-colors disabled:opacity-50 ${
+                confirmBrandReset
+                  ? 'bg-amber-600 text-white hover:bg-amber-700'
+                  : 'border border-amber-400 bg-white text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>
+                {confirmBrandReset
+                  ? t('اضغط مجدداً للتأكيد', 'Cliquer pour confirmer', 'Click again to confirm')
+                  : t('استعادة الأصل وتنظيف القسم', 'Restaurer et nettoyer', 'Restore & clean section')}
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Inline Brand Logo URL Editor */}
         {isAdmin && editingBrandLogo && onUpdateBrandLogo && (
           <form

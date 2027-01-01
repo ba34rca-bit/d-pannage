@@ -86,6 +86,26 @@ export function foldSeriesKey(seriesName: string): string {
     .replace(/\s+/g, ' ');
 }
 
+/**
+ * Unify legacy/renamed series aliases for built-in brands so duplicate series cards cannot appear.
+ * For Géant, always maps 'Géant Artico'/'Geant Artico'/'artico' -> 'Artico'
+ * and 'Géant Frostine'/'Geant Frostine'/'frostine' -> 'Frostine'.
+ */
+export function normalizeBuiltInSeries(brandId: string, seriesName: string): string {
+  const clean = seriesName.trim();
+  if (!clean) return '';
+  if (brandId === 'geant') {
+    const folded = foldSeriesKey(clean);
+    if (folded === 'artico' || folded === 'geant artico' || folded === 'geant-artico') {
+      return 'Artico';
+    }
+    if (folded === 'frostine' || folded === 'geant frostine' || folded === 'geant-frostine') {
+      return 'Frostine';
+    }
+  }
+  return clean;
+}
+
 export function sanitizeSeriesLogos(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};

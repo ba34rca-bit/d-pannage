@@ -1471,7 +1471,7 @@ export const GEANT_ARTICO_CODES: ErrorCode[] = RAW_GEANT_ARTICO_ENTRIES.map((ent
   code: entry.code,
   brandId: 'geant',
   systemType: 'split',
-  series: 'Géant Artico',
+  series: 'Artico',
   model: entry.modelNote,
   category: entry.category,
   severity: entry.severity,

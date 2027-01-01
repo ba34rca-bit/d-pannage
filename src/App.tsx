@@ -24,6 +24,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -120,6 +121,7 @@ import {
   getSafeSeriesLogoUrl,
   getSeriesModels,
   isSafeMediaUrl,
+  normalizeBuiltInSeries,
   normalizeSeriesKey,
   sanitizeModelList,
   sanitizeSeriesLogos,
@@ -296,7 +298,7 @@ export default function App() {
     []
   );
 
-  // Track which built-in brands have any Firestore override (brand doc or code override/deletion)
+  // Track which built-in brands have any Firestore override or extra custom code
   const overriddenBuiltInBrandIds = useMemo(() => {
     const set = new Set<string>();
     for (const b of customBrands) {
@@ -306,7 +308,7 @@ export default function App() {
       const originalBrandId = builtInCodeBrandById.get(c.id);
       if (originalBrandId) {
         set.add(originalBrandId);
-      } else if (c.isOverride && builtInBrandIdSet.has(c.brandId)) {
+      } else if (builtInBrandIdSet.has(c.brandId)) {
         set.add(c.brandId);
       }
     }
@@ -338,6 +340,16 @@ export default function App() {
           isDeleted: true,
         });
       } else if (override) {
+        const normalizedSeries: string[] = [];
+        const seenSeries = new Set<string>();
+        for (const rawS of override.series ?? []) {
+          const canon = normalizeBuiltInSeries(b.id, rawS);
+          const k = foldSeriesKey(canon);
+          if (canon && !seenSeries.has(k)) {
+            seenSeries.add(k);
+            normalizedSeries.push(canon);
+          }
+        }
         mergedBuiltIn.push({
           ...b,
           nameAr: override.nameAr || b.nameAr,
@@ -345,7 +357,7 @@ export default function App() {
           origin: override.origin ?? b.origin,
           codeFormatHint: override.codeFormatHint ?? b.codeFormatHint,
           systemType: override.systemType ?? b.systemType ?? 'split',
-          series: override.series ?? [],
+          series: normalizedSeries,
           logoUrl: override.logoUrl ?? b.logoUrl,
           seriesLogos: sanitizeSeriesLogos(override.seriesLogos ?? b.seriesLogos),
           models: sanitizeModelList(override.models ?? b.models),
@@ -399,9 +411,15 @@ export default function App() {
             isDeleted: true,
           });
         } else {
+          const resolvedSeries = base.id.startsWith('gea-art-')
+            ? 'Artico'
+            : base.id.startsWith('gea-fro-')
+            ? 'Frostine'
+            : normalizeBuiltInSeries(base.brandId, ov.series ?? base.series ?? '');
           mergedBuiltIn.push({
             ...base,
             ...ov,
+            series: resolvedSeries || base.series,
             measurements: base.measurements,
             unitTypes: base.unitTypes,
             ledBlink: ov.ledBlink !== undefined ? ov.ledBlink : base.ledBlink,
@@ -417,7 +435,16 @@ export default function App() {
 
     const extras = customCodes
       .filter((c) => !builtInIds.has(c.id) && !c.isDeleted)
-      .map((c) => ({ ...c, isCustom: true, isOverride: false, isDeleted: false }));
+      .map((c) => {
+        const normalized = c.series ? normalizeBuiltInSeries(c.brandId, c.series) : undefined;
+        return {
+          ...c,
+          series: normalized || c.series,
+          isCustom: true,
+          isOverride: false,
+          isDeleted: false,
+        };
+      });
 
     return {
       allErrorCodes: [...extras, ...mergedBuiltIn].filter((c) => !hiddenBrandIdSet.has(c.brandId)),
@@ -1366,37 +1393,52 @@ export default function App() {
     }
   };
 
-  /** Reset a built-in brand and all overrides/deletions of its original error codes back to defaults. */
+  /** Reset a built-in brand by deleting its Firestore brand override and ALL custom/overridden/deleted error code docs linked to it. */
   const handleResetBuiltInBrandToDefaults = async (brandId: string) => {
     if (!isAdmin || !builtInBrandIdSet.has(brandId)) return;
 
     const builtInIdsForBrand = new Set(
       ERROR_CODES.filter((c) => c.brandId === brandId).map((c) => c.id)
     );
-    const codeDocsToDelete = customCodes.filter(
-      (c) => builtInIdsForBrand.has(c.id) || (c.brandId === brandId && c.isOverride)
-    );
-    const hasBrandOverrideDoc = customBrands.some((b) => b.id === brandId);
+    const codeIdsToDelete = new Set<string>();
+
+    // Collect from live state (covers built-in codes even if moved to another brandId)
+    for (const c of customCodes) {
+      if (builtInIdsForBrand.has(c.id) || c.brandId === brandId) {
+        codeIdsToDelete.add(c.id);
+      }
+    }
+
+    // Also fetch fresh from Firestore by brandId so no stale/uncached doc is missed
+    try {
+      const serverSnap = await getDocsFromServer(
+        query(collection(db, 'customErrorCodes'), where('brandId', '==', brandId))
+      );
+      for (const d of serverSnap.docs) {
+        codeIdsToDelete.add(d.id);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'customErrorCodes');
+      return;
+    }
 
     const refsToDelete = [
-      ...codeDocsToDelete.map((c) => doc(db, 'customErrorCodes', c.id)),
-      ...(hasBrandOverrideDoc ? [doc(db, 'customBrands', brandId)] : []),
+      ...Array.from(codeIdsToDelete).map((id) => doc(db, 'customErrorCodes', id)),
+      doc(db, 'customBrands', brandId),
     ];
 
-    if (refsToDelete.length > 0) {
-      try {
-        const CHUNK_SIZE = 400;
-        for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
-          const batch = writeBatch(db);
-          for (const ref of refsToDelete.slice(i, i + CHUNK_SIZE)) {
-            batch.delete(ref);
-          }
-          await batch.commit();
+    try {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const ref of refsToDelete.slice(i, i + CHUNK_SIZE)) {
+          batch.delete(ref);
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `customBrands/${brandId}`);
-        return;
+        await batch.commit();
       }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `customBrands/${brandId}`);
+      return;
     }
 
     if (brandFilter === brandId) {
@@ -2248,7 +2290,7 @@ export default function App() {
     const seen: Record<string, Set<string>> = {};
 
     const addSeries = (brandId: string, raw: string) => {
-      const clean = raw.trim();
+      const clean = normalizeBuiltInSeries(brandId, raw);
       if (!clean) return;
       if (!map[brandId]) {
         map[brandId] = [];
@@ -4349,13 +4391,13 @@ export default function App() {
                   !onlyBookmarks && <MideaCondorReferenceTables lang={lang} />}
 
                 {brandFilter === 'geant' &&
-                  (seriesFilter.trim().toLowerCase() === 'géant artico' ||
-                    seriesFilter.trim().toLowerCase() === 'geant artico') &&
+                  (foldSeriesKey(seriesFilter) === 'artico' ||
+                    foldSeriesKey(seriesFilter) === 'geant artico') &&
                   !onlyBookmarks && <GeantArticoReferenceTables lang={lang} />}
 
                 {brandFilter === 'geant' &&
-                  (seriesFilter.trim().toLowerCase() === 'géant frostine' ||
-                    seriesFilter.trim().toLowerCase() === 'geant frostine') &&
+                  (foldSeriesKey(seriesFilter) === 'frostine' ||
+                    foldSeriesKey(seriesFilter) === 'geant frostine') &&
                   !onlyBookmarks && <GeantFrostineReferenceTables lang={lang} />}
 
                 {brandFilter === 'tcl' &&
