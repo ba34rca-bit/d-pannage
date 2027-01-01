@@ -49,6 +49,12 @@ import {
   LG_MULTI_INVERTER_EN,
   LG_MULTI_INVERTER_FR,
 } from './lgMultiInverterCodes';
+import {
+  GEANT_ERA_PLUS_EN,
+  GEANT_ERA_PLUS_FR,
+  HISENSE_SMART_EN,
+  HISENSE_SMART_FR,
+} from './hisenseCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -447,6 +453,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       TRIBOSS_INVERTER2_EN[code.id] ??
       KIOWA_INVERTER_EN[code.id] ??
       LG_MULTI_INVERTER_EN[code.id] ??
+      HISENSE_SMART_EN[code.id] ??
+      GEANT_ERA_PLUS_EN[code.id] ??
       GEANT_FROSTINE_EN[code.id] ??
       TCL_INVERTER_EN[code.id];
     if (!ov) return code;
@@ -482,6 +490,8 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     TRIBOSS_INVERTER2_FR[code.id] ??
     KIOWA_INVERTER_FR[code.id] ??
     LG_MULTI_INVERTER_FR[code.id] ??
+    HISENSE_SMART_FR[code.id] ??
+    GEANT_ERA_PLUS_FR[code.id] ??
     GEANT_FROSTINE_FR[code.id] ??
     TCL_INVERTER_FR[code.id];
   if (!ov) return code;

@@ -25,6 +25,7 @@ import { TRIBOSS_INVERTER2_CODES } from './tribossInverter2Codes';
 import { IRIS_ARMOIRE_ONOFF_CODES } from './irisArmoireOnOffCodes';
 import { KIOWA_INVERTER_CODES } from './kiowaCodes';
 import { LG_MULTI_INVERTER_CODES } from './lgMultiInverterCodes';
+import { GEANT_ERA_PLUS_CODES, HISENSE_SMART_CODES } from './hisenseCodes';
 
 export const ERROR_CODES: ErrorCode[] = [
   ...DAIKIN_CODES,
@@ -35,6 +36,8 @@ export const ERROR_CODES: ErrorCode[] = [
   ...MIDEA_INVERTER_CODES,
   ...GEANT_ARTICO_CODES,
   ...GEANT_FROSTINE_CODES,
+  ...GEANT_ERA_PLUS_CODES,
+  ...HISENSE_SMART_CODES,
   ...IRIS_AZAO_CODES,
   ...IRIS_ARMOIRE_ONOFF_CODES,
   ...TRIBOSS_INVERTER1_CODES,

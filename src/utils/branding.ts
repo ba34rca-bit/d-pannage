@@ -102,6 +102,9 @@ export function normalizeBuiltInSeries(brandId: string, seriesName: string): str
     if (folded === 'frostine' || folded === 'geant frostine' || folded === 'geant-frostine') {
       return 'Frostine';
     }
+    if (folded === 'era plus' || folded === 'geant era plus' || folded === 'geant-era-plus') {
+      return 'ERA PLUS';
+    }
   }
   return clean;
 }

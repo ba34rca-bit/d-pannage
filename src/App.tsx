@@ -106,6 +106,7 @@ import { GeantFrostineReferenceTables } from './components/GeantFrostineReferenc
 import { DaikinReferenceTables } from './components/DaikinReferenceTables';
 import { MaxwellReferenceTable } from './components/MaxwellReferenceTable';
 import { LgReferenceTables } from './components/LgReferenceTables';
+import { HisenseReferenceTables } from './components/HisenseReferenceTables';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -4430,6 +4431,16 @@ export default function App() {
                   !onlyBookmarks && <MaxwellReferenceTable lang={lang} />}
 
                 {brandFilter === 'lg' && !onlyBookmarks && <LgReferenceTables lang={lang} />}
+
+                {brandFilter === 'hisense' && !onlyBookmarks && (
+                  <HisenseReferenceTables lang={lang} titleLabel="Hisense Smart DC Inverter" />
+                )}
+
+                {brandFilter === 'geant' &&
+                  foldSeriesKey(seriesFilter) === 'era plus' &&
+                  !onlyBookmarks && (
+                    <HisenseReferenceTables lang={lang} titleLabel="Géant ERA PLUS" />
+                  )}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">
