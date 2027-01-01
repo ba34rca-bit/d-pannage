@@ -27,6 +27,7 @@ import {
   MIDEA_INV_CLASSIC_FR,
 } from './mideaCondorReferenceData';
 import { DAIKIN_EN, DAIKIN_FR } from './daikinSmts3Data';
+import { MAXWELL_INVERTER_EN, MAXWELL_INVERTER_FR } from './maxwellInverterCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -425,6 +426,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
   if (lang === 'en') {
     const ov =
       DAIKIN_EN[code.id] ??
+      MAXWELL_INVERTER_EN[code.id] ??
       ERROR_CODES_EN[code.id] ??
       CONDOR_ALPHA_CLASSIC_EN[code.id] ??
       MIDEA_INV_CLASSIC_EN[code.id] ??
@@ -451,6 +453,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
   }
   const ov =
     DAIKIN_FR[code.id] ??
+    MAXWELL_INVERTER_FR[code.id] ??
     ERROR_CODES_FR[code.id] ??
     CONDOR_ALPHA_CLASSIC_FR[code.id] ??
     MIDEA_INV_CLASSIC_FR[code.id] ??

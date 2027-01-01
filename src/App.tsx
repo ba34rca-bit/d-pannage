@@ -103,6 +103,7 @@ import { MideaCondorReferenceTables } from './components/MideaCondorReferenceTab
 import { GeantArticoReferenceTables } from './components/GeantArticoReferenceTables';
 import { GeantFrostineReferenceTables } from './components/GeantFrostineReferenceTables';
 import { DaikinReferenceTables } from './components/DaikinReferenceTables';
+import { MaxwellReferenceTable } from './components/MaxwellReferenceTable';
 import { useLanguage } from './contexts/LanguageContext';
 import {
   getBrandDisplayName,
@@ -4270,6 +4271,10 @@ export default function App() {
                 {brandFilter === 'daikin' && !onlyBookmarks && (
                   <DaikinReferenceTables lang={lang} />
                 )}
+
+                {brandFilter === 'maxwell' &&
+                  seriesFilter.trim().toLowerCase() === 'inverter' &&
+                  !onlyBookmarks && <MaxwellReferenceTable lang={lang} />}
               </div>
 
               <div className="hidden xl:sticky xl:top-16 xl:col-span-5 xl:block xl:h-[calc(100vh-4rem)]">

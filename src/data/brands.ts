@@ -29,6 +29,19 @@ export const BRANDS: Brand[] = [
     series: ['Inverter'],
   },
   {
+    id: 'maxwell',
+    nameAr: 'ماكسويل',
+    nameEn: 'Maxwell',
+    origin: 'الصين / الجزائر',
+    commonTypes: ['سبليت', 'إنفرتر'],
+    codeFormatHint: 'E0–EE / EF / F0–F9 / P0–PE / L1–L5',
+    series: ['Inverter'],
+    models: ['KS12-M4JT3'],
+    seriesModels: {
+      inverter: ['KS12-M4JT3'],
+    },
+  },
+  {
     id: 'lg',
     nameAr: 'إل جي',
     nameEn: 'LG',
