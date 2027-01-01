@@ -43,11 +43,12 @@ export const BRANDS: Brand[] = [
     nameEn: 'KIOWA',
     origin: '',
     commonTypes: ['سبليت', 'إنفرتر'],
-    codeFormatHint: 'E0–E4 / E6–E9 / EA / EE / EF / EH',
-    series: ['Inverter'],
-    models: ['24-KW12-INV-T3'],
+    codeFormatHint: 'E0–P6 / F0–F5 / EA / EC / EE / EF / EH / EL / PC',
+    series: ['Inverter', 'SAA-WKB23'],
+    models: ['24-KW12-INV-T3', 'SAA-WKB23'],
     seriesModels: {
       inverter: ['24-KW12-INV-T3'],
+      'saa-wkb23': ['SAA-WKB23'],
     },
   },
   {

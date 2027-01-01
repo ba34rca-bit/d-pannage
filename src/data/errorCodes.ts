@@ -1,9 +1,14 @@
 import type { ErrorCode } from '../types';
 import { ERROR_CODES_PART_1 } from './errorCodesPart1';
 import { ERROR_CODES_PART_2 } from './errorCodesPart2';
-import { CONDOR_ALPHA_CODES, MIDEA_INVERTER_CODES } from './condorAlphaCodes';
+import {
+  CONDOR_ALPHA_CODES,
+  KIOWA_SAA_WKB23_CODES,
+  MIDEA_INVERTER_CODES,
+} from './condorAlphaCodes';
 import {
   CONDOR_ALPHA_CLASSIC_CODES,
+  KIOWA_SAA_CLASSIC_CODES,
   MIDEA_INV_CLASSIC_CODES,
 } from './mideaCondorReferenceData';
 import { GREE_INVERTER_CODES, NARDI_INVERTER_CODES } from './greeInverterCodes';
@@ -35,6 +40,8 @@ export const ERROR_CODES: ErrorCode[] = [
   ...TRIBOSS_INVERTER1_CODES,
   ...TRIBOSS_INVERTER2_CODES,
   ...KIOWA_INVERTER_CODES,
+  ...KIOWA_SAA_CLASSIC_CODES,
+  ...KIOWA_SAA_WKB23_CODES,
   ...LG_MULTI_INVERTER_CODES,
   ...TCL_INVERTER_CODES,
   ...GREE_INVERTER_CODES,

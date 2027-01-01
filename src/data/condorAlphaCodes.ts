@@ -1479,3 +1479,48 @@ export const MIDEA_INVERTER_EN: Record<string, CondorAlphaLocaleEntry> = Object.
     },
   ])
 );
+
+export const KIOWA_SAA_WKB23_CODES: ErrorCode[] = RAW_ENTRIES.map((e) => ({
+  id: `kiowa-saa-${e.idSuffix}`,
+  code: e.code,
+  brandId: 'kiowa',
+  series: 'SAA-WKB23',
+  category: e.category,
+  severity: 'warning',
+  componentId: e.componentId,
+  unitTypes: ['إنفرتر', 'سبليت'],
+  title: e.titleAr,
+  summary: e.summaryAr,
+  causes: e.causesAr,
+  checkSteps: e.stepsAr,
+  measurements: e.measurements ?? [],
+  safetyNote: e.safetyAr ?? DEFAULT_SAFETY_AR,
+  commonPart: e.partAr,
+  ledBlink: e.ledAr,
+}));
+
+export const KIOWA_SAA_WKB23_FR: Record<string, CondorAlphaLocaleEntry> = Object.fromEntries(
+  RAW_ENTRIES.map((e) => [
+    `kiowa-saa-${e.idSuffix}`,
+    {
+      title: e.titleFr,
+      summary: e.summaryFr,
+      commonPart: e.partFr,
+      ledBlink: e.ledFr,
+      safetyNote: e.safetyFr ?? DEFAULT_SAFETY_FR,
+    },
+  ])
+);
+
+export const KIOWA_SAA_WKB23_EN: Record<string, CondorAlphaLocaleEntry> = Object.fromEntries(
+  RAW_ENTRIES.map((e) => [
+    `kiowa-saa-${e.idSuffix}`,
+    {
+      title: e.titleEn,
+      summary: e.summaryEn,
+      commonPart: e.partEn,
+      ledBlink: e.ledEn,
+      safetyNote: e.safetyEn ?? DEFAULT_SAFETY_EN,
+    },
+  ])
+);

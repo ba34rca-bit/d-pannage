@@ -3,6 +3,8 @@ import type { ErrorCode, MeasurementCheck } from '../types';
 import {
   CONDOR_ALPHA_EN,
   CONDOR_ALPHA_FR,
+  KIOWA_SAA_WKB23_EN,
+  KIOWA_SAA_WKB23_FR,
   MIDEA_INVERTER_EN,
   MIDEA_INVERTER_FR,
 } from './condorAlphaCodes';
@@ -30,6 +32,8 @@ import {
 import {
   CONDOR_ALPHA_CLASSIC_EN,
   CONDOR_ALPHA_CLASSIC_FR,
+  KIOWA_SAA_CLASSIC_EN,
+  KIOWA_SAA_CLASSIC_FR,
   MIDEA_INV_CLASSIC_EN,
   MIDEA_INV_CLASSIC_FR,
 } from './mideaCondorReferenceData';
@@ -428,8 +432,10 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       MAXWELL_INVERTER_EN[code.id] ??
       ERROR_CODES_EN[code.id] ??
       CONDOR_ALPHA_CLASSIC_EN[code.id] ??
+      KIOWA_SAA_CLASSIC_EN[code.id] ??
       MIDEA_INV_CLASSIC_EN[code.id] ??
       CONDOR_ALPHA_EN[code.id] ??
+      KIOWA_SAA_WKB23_EN[code.id] ??
       MIDEA_INVERTER_EN[code.id] ??
       GREE_INVERTER_EN[code.id] ??
       NARDI_INVERTER_EN[code.id] ??
@@ -461,8 +467,10 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     MAXWELL_INVERTER_FR[code.id] ??
     ERROR_CODES_FR[code.id] ??
     CONDOR_ALPHA_CLASSIC_FR[code.id] ??
+    KIOWA_SAA_CLASSIC_FR[code.id] ??
     MIDEA_INV_CLASSIC_FR[code.id] ??
     CONDOR_ALPHA_FR[code.id] ??
+    KIOWA_SAA_WKB23_FR[code.id] ??
     MIDEA_INVERTER_FR[code.id] ??
     GREE_INVERTER_FR[code.id] ??
     NARDI_INVERTER_FR[code.id] ??

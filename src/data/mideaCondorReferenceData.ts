@@ -1111,8 +1111,11 @@ function buildClassicLocale(
 
 export const MIDEA_INV_CLASSIC_CODES = buildClassicCodes('midea-inv-cls', 'midea', 'Midea Inverter');
 export const CONDOR_ALPHA_CLASSIC_CODES = buildClassicCodes('condor-alpha-cls', 'condor', 'Alpha');
+export const KIOWA_SAA_CLASSIC_CODES = buildClassicCodes('kiowa-saa-cls', 'kiowa', 'SAA-WKB23');
 
 export const MIDEA_INV_CLASSIC_FR = buildClassicLocale('midea-inv-cls', 'fr');
 export const MIDEA_INV_CLASSIC_EN = buildClassicLocale('midea-inv-cls', 'en');
 export const CONDOR_ALPHA_CLASSIC_FR = buildClassicLocale('condor-alpha-cls', 'fr');
 export const CONDOR_ALPHA_CLASSIC_EN = buildClassicLocale('condor-alpha-cls', 'en');
+export const KIOWA_SAA_CLASSIC_FR = buildClassicLocale('kiowa-saa-cls', 'fr');
+export const KIOWA_SAA_CLASSIC_EN = buildClassicLocale('kiowa-saa-cls', 'en');

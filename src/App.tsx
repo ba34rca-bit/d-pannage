@@ -4388,7 +4388,9 @@ export default function App() {
                 {((brandFilter === 'midea' &&
                   seriesFilter.trim().toLowerCase() === 'midea inverter') ||
                   (brandFilter === 'condor' &&
-                    seriesFilter.trim().toLowerCase() === 'alpha')) &&
+                    seriesFilter.trim().toLowerCase() === 'alpha') ||
+                  (brandFilter === 'kiowa' &&
+                    seriesFilter.trim().toLowerCase() === 'saa-wkb23')) &&
                   !onlyBookmarks && <MideaCondorReferenceTables lang={lang} />}
 
                 {brandFilter === 'geant' &&
