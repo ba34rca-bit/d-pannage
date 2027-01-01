@@ -25,8 +25,8 @@ export const BRANDS: Brand[] = [
     nameEn: 'iRIS',
     origin: 'الجزائر',
     commonTypes: ['سبليت', 'إنفرتر', 'دولابي'],
-    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L1',
-    series: ['AZAO'],
+    codeFormatHint: 'E0–Eb / F0–Fb / P2–P8 / L0–L9',
+    series: ['AZAO', 'Armoire ON/OFF'],
   },
   {
     id: 'triboss',

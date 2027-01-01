@@ -372,80 +372,84 @@ export function ErrorCodeDetail({
           </section>
         )}
 
-        <section>
-          <h3 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
-            {t('الأسباب المحتملة', 'Causes probables', 'Probable causes')}
-          </h3>
-          <ol className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
-            {code.causes.map((cause, idx) => (
-              <li
-                key={idx}
-                className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300"
-              >
-                <span className="code-ltr mt-0.5 w-5 shrink-0 text-xs font-semibold text-slate-400 dark:text-slate-500">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                <span>{cause}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section>
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {t('خطوات الفحص الميداني', 'Check-list de diagnostic', 'Field diagnostic checklist')}
+        {code.causes.length > 0 && (
+          <section>
+            <h3 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+              {t('الأسباب المحتملة', 'Causes probables', 'Probable causes')}
             </h3>
-            <div className="flex items-center gap-3">
-              <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
-                {completedCount}/{totalSteps}
-              </span>
-              {completedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onResetSteps(code.id)}
-                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  {t('تصفير', 'Réinitialiser', 'Reset')}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div
-              className={`h-full bg-[#0b63ce] transition-transform duration-200 ease-out dark:bg-blue-500 ${
-                dir === 'ltr' ? 'origin-left' : 'origin-right'
-              }`}
-              style={{ transform: `scaleX(${progressPct / 100})` }}
-            />
-          </div>
-
-          <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-            {code.checkSteps.map((step, idx) => {
-              const isChecked = checkedSteps.includes(idx);
-              return (
-                <label
+            <ol className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
+              {code.causes.map((cause, idx) => (
+                <li
                   key={idx}
-                  className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-sm transition-colors ${
-                    isChecked
-                      ? 'bg-slate-50 text-slate-400 line-through dark:bg-slate-900/60 dark:text-slate-500'
-                      : 'text-slate-800 hover:bg-slate-50/70 dark:text-slate-200 dark:hover:bg-slate-800/40'
-                  }`}
+                  className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300"
                 >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => onToggleStep(code.id, idx)}
-                    className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#0b63ce] dark:border-slate-600"
-                  />
-                  <span className="leading-relaxed">{step}</span>
-                </label>
-              );
-            })}
-          </div>
-        </section>
+                  <span className="code-ltr mt-0.5 w-5 shrink-0 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span>{cause}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {code.checkSteps.length > 0 && (
+          <section>
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                {t('خطوات الفحص الميداني', 'Check-list de diagnostic', 'Field diagnostic checklist')}
+              </h3>
+              <div className="flex items-center gap-3">
+                <span className="code-ltr text-xs text-slate-500 dark:text-slate-400">
+                  {completedCount}/{totalSteps}
+                </span>
+                {completedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onResetSteps(code.id)}
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    {t('تصفير', 'Réinitialiser', 'Reset')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className={`h-full bg-[#0b63ce] transition-transform duration-200 ease-out dark:bg-blue-500 ${
+                  dir === 'ltr' ? 'origin-left' : 'origin-right'
+                }`}
+                style={{ transform: `scaleX(${progressPct / 100})` }}
+              />
+            </div>
+
+            <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+              {code.checkSteps.map((step, idx) => {
+                const isChecked = checkedSteps.includes(idx);
+                return (
+                  <label
+                    key={idx}
+                    className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-sm transition-colors ${
+                      isChecked
+                        ? 'bg-slate-50 text-slate-400 line-through dark:bg-slate-900/60 dark:text-slate-500'
+                        : 'text-slate-800 hover:bg-slate-50/70 dark:text-slate-200 dark:hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => onToggleStep(code.id, idx)}
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#0b63ce] dark:border-slate-600"
+                    />
+                    <span className="leading-relaxed">{step}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="flex items-center justify-between gap-3 border-t border-slate-200 pt-4 text-xs dark:border-slate-800">
           <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">

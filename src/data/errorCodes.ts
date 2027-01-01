@@ -17,6 +17,7 @@ import { GEANT_FROSTINE_CODES, TCL_INVERTER_CODES } from './geantFrostineCodes';
 import { DAIKIN_CODES } from './daikinSmts3Data';
 import { MAXWELL_INVERTER_CODES } from './maxwellInverterCodes';
 import { TRIBOSS_INVERTER2_CODES } from './tribossInverter2Codes';
+import { IRIS_ARMOIRE_ONOFF_CODES } from './irisArmoireOnOffCodes';
 
 export const ERROR_CODES: ErrorCode[] = [
   ...DAIKIN_CODES,
@@ -28,6 +29,7 @@ export const ERROR_CODES: ErrorCode[] = [
   ...GEANT_ARTICO_CODES,
   ...GEANT_FROSTINE_CODES,
   ...IRIS_AZAO_CODES,
+  ...IRIS_ARMOIRE_ONOFF_CODES,
   ...TRIBOSS_INVERTER1_CODES,
   ...TRIBOSS_INVERTER2_CODES,
   ...TCL_INVERTER_CODES,

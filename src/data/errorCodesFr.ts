@@ -36,6 +36,10 @@ import {
 import { DAIKIN_EN, DAIKIN_FR } from './daikinSmts3Data';
 import { MAXWELL_INVERTER_EN, MAXWELL_INVERTER_FR } from './maxwellInverterCodes';
 import { TRIBOSS_INVERTER2_EN, TRIBOSS_INVERTER2_FR } from './tribossInverter2Codes';
+import {
+  IRIS_ARMOIRE_ONOFF_EN,
+  IRIS_ARMOIRE_ONOFF_FR,
+} from './irisArmoireOnOffCodes';
 
 interface ErrorCodeOverride {
   title: string;
@@ -445,6 +449,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
       MIDEA_ARMOIRE_EN[code.id] ??
       GEANT_ARTICO_EN[code.id] ??
       IRIS_AZAO_EN[code.id] ??
+      IRIS_ARMOIRE_ONOFF_EN[code.id] ??
       TRIBOSS_INVERTER1_EN[code.id] ??
       TRIBOSS_INVERTER2_EN[code.id] ??
       GEANT_FROSTINE_EN[code.id] ??
@@ -475,6 +480,7 @@ export function getLocalizedErrorCode(code: ErrorCode, lang: AppLanguage): Error
     MIDEA_ARMOIRE_FR[code.id] ??
     GEANT_ARTICO_FR[code.id] ??
     IRIS_AZAO_FR[code.id] ??
+    IRIS_ARMOIRE_ONOFF_FR[code.id] ??
     TRIBOSS_INVERTER1_FR[code.id] ??
     TRIBOSS_INVERTER2_FR[code.id] ??
     GEANT_FROSTINE_FR[code.id] ??
