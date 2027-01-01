@@ -243,6 +243,12 @@ export default function App() {
   const [showSeriesModelEditor, setShowSeriesModelEditor] = useState(false);
   const [seriesModelDraft, setSeriesModelDraft] = useState('');
   const [seriesModelBusy, setSeriesModelBusy] = useState(false);
+  const [renamingSeriesModel, setRenamingSeriesModel] = useState<string | null>(null);
+  const [renamingSeriesModelDraft, setRenamingSeriesModelDraft] = useState('');
+  const [renamingBrandModel, setRenamingBrandModel] = useState<string | null>(null);
+  const [renamingBrandModelDraft, setRenamingBrandModelDraft] = useState('');
+  const [showBrandModelEditor, setShowBrandModelEditor] = useState(false);
+  const [brandModelDraft, setBrandModelDraft] = useState('');
   const [showBrandLogoEditor, setShowBrandLogoEditor] = useState(false);
   const [brandLogoDraft, setBrandLogoDraft] = useState('');
   const [brandLogoError, setBrandLogoError] = useState<string | null>(null);
@@ -1829,12 +1835,38 @@ export default function App() {
       nameEn: brand.nameEn,
       origin: brand.origin ?? '',
       codeFormatHint: brand.codeFormatHint ?? '',
+      systemType: brand.systemType ?? 'split',
       series: brand.series ?? [],
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
       models: sanitizeModelList([...(brand.models ?? []), ...additions], 40),
       seriesModels: sanitizeSeriesModels(brand.seriesModels),
     });
+  };
+
+  const handleRenameBrandModel = async (brand: Brand, oldName: string, newName: string) => {
+    const cleanNew = newName.trim().slice(0, 80);
+    if (!cleanNew || cleanNew.toLowerCase() === oldName.toLowerCase()) return;
+    const replaced = sanitizeModelList(brand.models).map((m) =>
+      m.toLowerCase() === oldName.toLowerCase() ? cleanNew : m
+    );
+    const nextModels = sanitizeModelList(replaced, 40);
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      systemType: brand.systemType ?? 'split',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: nextModels,
+      seriesModels: sanitizeSeriesModels(brand.seriesModels),
+    });
+    if (modelFilter.toLowerCase() === oldName.toLowerCase()) {
+      setModelFilter(cleanNew);
+    }
   };
 
   const handleRemoveBrandModel = async (brand: Brand, modelName: string) => {
@@ -1847,12 +1879,16 @@ export default function App() {
       nameEn: brand.nameEn,
       origin: brand.origin ?? '',
       codeFormatHint: brand.codeFormatHint ?? '',
+      systemType: brand.systemType ?? 'split',
       series: brand.series ?? [],
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
       models: nextModels,
       seriesModels: sanitizeSeriesModels(brand.seriesModels),
     });
+    if (modelFilter.toLowerCase() === modelName.toLowerCase()) {
+      setModelFilter('all');
+    }
   };
 
   const handleAddSeriesModel = async (brand: Brand, seriesName: string, modelInput: string) => {
@@ -1870,12 +1906,45 @@ export default function App() {
       nameEn: brand.nameEn,
       origin: brand.origin ?? '',
       codeFormatHint: brand.codeFormatHint ?? '',
+      systemType: brand.systemType ?? 'split',
       series: brand.series ?? [],
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
       models: sanitizeModelList(brand.models),
       seriesModels: nextSeriesModels,
     });
+  };
+
+  const handleRenameSeriesModel = async (
+    brand: Brand,
+    seriesName: string,
+    oldName: string,
+    newName: string
+  ) => {
+    const cleanNew = newName.trim().slice(0, 80);
+    if (!cleanNew || cleanNew.toLowerCase() === oldName.toLowerCase()) return;
+    const key = normalizeSeriesKey(seriesName);
+    const nextSeriesModels = { ...sanitizeSeriesModels(brand.seriesModels) };
+    const replaced = (nextSeriesModels[key] ?? []).map((m) =>
+      m.toLowerCase() === oldName.toLowerCase() ? cleanNew : m
+    );
+    nextSeriesModels[key] = sanitizeModelList(replaced, 40);
+    await handleSaveBrand({
+      id: brand.id,
+      nameAr: brand.nameAr,
+      nameEn: brand.nameEn,
+      origin: brand.origin ?? '',
+      codeFormatHint: brand.codeFormatHint ?? '',
+      systemType: brand.systemType ?? 'split',
+      series: brand.series ?? [],
+      logoUrl: brand.logoUrl ?? '',
+      seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
+      models: sanitizeModelList(brand.models),
+      seriesModels: nextSeriesModels,
+    });
+    if (modelFilter.toLowerCase() === oldName.toLowerCase()) {
+      setModelFilter(cleanNew);
+    }
   };
 
   const handleRemoveSeriesModel = async (brand: Brand, seriesName: string, modelName: string) => {
@@ -1895,12 +1964,16 @@ export default function App() {
       nameEn: brand.nameEn,
       origin: brand.origin ?? '',
       codeFormatHint: brand.codeFormatHint ?? '',
+      systemType: brand.systemType ?? 'split',
       series: brand.series ?? [],
       logoUrl: brand.logoUrl ?? '',
       seriesLogos: sanitizeSeriesLogos(brand.seriesLogos),
       models: sanitizeModelList(brand.models),
       seriesModels: nextSeriesModels,
     });
+    if (modelFilter.toLowerCase() === modelName.toLowerCase()) {
+      setModelFilter('all');
+    }
   };
 
   // Global Admin Error Code Editor Helpers
@@ -3248,8 +3321,10 @@ export default function App() {
                 onUpdateBrandLogo={handleUpdateBrandLogo}
                 onUpdateSeriesLogo={handleUpdateSeriesLogo}
                 onAddBrandModel={handleAddBrandModel}
+                onRenameBrandModel={handleRenameBrandModel}
                 onRemoveBrandModel={handleRemoveBrandModel}
                 onAddSeriesModel={handleAddSeriesModel}
+                onRenameSeriesModel={handleRenameSeriesModel}
                 onRemoveSeriesModel={handleRemoveSeriesModel}
               />
             </div>
@@ -3702,6 +3777,56 @@ export default function App() {
                           </span>
                           {activeSeriesModels.map((m) => {
                             const isSelected = modelFilter.toLowerCase() === m.toLowerCase();
+                            const isRenamingThis = renamingSeriesModel === m;
+                            if (isAdmin && isRenamingThis) {
+                              return (
+                                <form
+                                  key={m}
+                                  onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    const next = renamingSeriesModelDraft.trim();
+                                    if (!next) return;
+                                    setSeriesModelBusy(true);
+                                    try {
+                                      await handleRenameSeriesModel(activeBrand, seriesFilter, m, next);
+                                      setRenamingSeriesModel(null);
+                                      setRenamingSeriesModelDraft('');
+                                    } finally {
+                                      setSeriesModelBusy(false);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1"
+                                >
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    maxLength={80}
+                                    value={renamingSeriesModelDraft}
+                                    onChange={(e) => setRenamingSeriesModelDraft(e.target.value)}
+                                    className="code-ltr h-6 w-28 rounded border border-emerald-500 bg-white px-1.5 text-xs text-left dark:bg-slate-900"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={seriesModelBusy || !renamingSeriesModelDraft.trim()}
+                                    className="flex h-6 items-center rounded bg-emerald-600 px-1.5 text-[10px] font-bold text-white disabled:opacity-50"
+                                    aria-label={t('حفظ', 'Enregistrer', 'Save')}
+                                  >
+                                    <Check className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRenamingSeriesModel(null);
+                                      setRenamingSeriesModelDraft('');
+                                    }}
+                                    className="flex h-6 w-6 items-center justify-center rounded border border-slate-200 text-slate-500 dark:border-slate-700"
+                                    aria-label={t('إلغاء', 'Annuler', 'Cancel')}
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </form>
+                              );
+                            }
                             return (
                               <span
                                 key={m}
@@ -3719,29 +3844,44 @@ export default function App() {
                                   {m}
                                 </button>
                                 {isAdmin && (
-                                  <button
-                                    type="button"
-                                    disabled={seriesModelBusy}
-                                    onClick={async () => {
-                                      setSeriesModelBusy(true);
-                                      try {
-                                        await handleRemoveSeriesModel(activeBrand, seriesFilter, m);
-                                        if (modelFilter.toLowerCase() === m.toLowerCase()) {
-                                          setModelFilter('all');
-                                        }
-                                      } finally {
-                                        setSeriesModelBusy(false);
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={seriesModelBusy}
+                                      onClick={() => {
+                                        setRenamingSeriesModel(m);
+                                        setRenamingSeriesModelDraft(m);
+                                      }}
+                                      aria-label={t(`تعديل الموديل ${m}`, `Renommer ${m}`, `Rename ${m}`)}
+                                      className={
+                                        isSelected
+                                          ? 'text-emerald-100 hover:text-white'
+                                          : 'text-emerald-600/80 hover:text-[#0b63ce]'
                                       }
-                                    }}
-                                    aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
-                                    className={
-                                      isSelected
-                                        ? 'text-emerald-100 hover:text-white'
-                                        : 'text-emerald-500 hover:text-red-600'
-                                    }
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
+                                    >
+                                      <Pencil className="h-2.5 w-2.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={seriesModelBusy}
+                                      onClick={async () => {
+                                        setSeriesModelBusy(true);
+                                        try {
+                                          await handleRemoveSeriesModel(activeBrand, seriesFilter, m);
+                                        } finally {
+                                          setSeriesModelBusy(false);
+                                        }
+                                      }}
+                                      aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                                      className={
+                                        isSelected
+                                          ? 'text-emerald-100 hover:text-white'
+                                          : 'text-emerald-500 hover:text-red-600'
+                                      }
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </>
                                 )}
                               </span>
                             );
@@ -3926,45 +4066,208 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Optional AC Model Selector Bar (shows extra brand/code models not already in the series bar) */}
+                  {/* Optional AC Model Selector Bar (shows extra brand/code models not already in the series bar, with full admin add/rename/delete) */}
                   {(() => {
                     const seriesKeySet = new Set(activeSeriesModels.map((m) => m.toLowerCase()));
+                    const brandModelKeySet = new Set(
+                      sanitizeModelList(activeBrand?.models).map((m) => m.toLowerCase())
+                    );
                     const extraModels =
                       seriesFilter !== 'all' && seriesFilter !== GENERAL_SERIES_KEY
                         ? availableModelsForScope.filter((m) => !seriesKeySet.has(m.toLowerCase()))
                         : availableModelsForScope;
-                    if (extraModels.length === 0) return null;
+                    if (extraModels.length === 0 && !(isAdmin && activeBrand && (showBrandModelEditor || seriesFilter === 'all' || seriesFilter === GENERAL_SERIES_KEY))) {
+                      return null;
+                    }
                     return (
-                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
-                        <span className="inline-flex shrink-0 items-center gap-1 pe-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          <Tag className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
-                          {t('الموديل:', 'Modèle :', 'Model:')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setModelFilter('all')}
-                          className={`min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                            modelFilter === 'all'
-                              ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
-                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                          }`}
-                        >
-                          {t('كل الموديلات', 'Tous', 'All models')}
-                        </button>
-                        {extraModels.map((m) => (
+                      <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                          <span className="inline-flex shrink-0 items-center gap-1 pe-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            <Tag className="h-3.5 w-3.5 text-[#0b63ce] dark:text-blue-400" />
+                            {t('الموديل:', 'Modèle :', 'Model:')}
+                          </span>
                           <button
-                            key={m}
                             type="button"
-                            onClick={() => setModelFilter(modelFilter === m ? 'all' : m)}
-                            className={`code-ltr min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                              modelFilter.toLowerCase() === m.toLowerCase()
-                                ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
-                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                            onClick={() => setModelFilter('all')}
+                            className={`min-h-[30px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                              modelFilter === 'all'
+                                ? 'border-[#0b63ce] bg-[#eff6ff] text-[#0b63ce] dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                             }`}
                           >
-                            {m}
+                            {t('كل الموديلات', 'Tous', 'All models')}
                           </button>
-                        ))}
+                          {extraModels.map((m) => {
+                            const isSelected = modelFilter.toLowerCase() === m.toLowerCase();
+                            const isBrandModel = Boolean(activeBrand && brandModelKeySet.has(m.toLowerCase()));
+                            const isRenamingThis = isAdmin && isBrandModel && renamingBrandModel === m;
+                            if (isRenamingThis && activeBrand) {
+                              return (
+                                <form
+                                  key={m}
+                                  onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    const next = renamingBrandModelDraft.trim();
+                                    if (!next) return;
+                                    setSeriesModelBusy(true);
+                                    try {
+                                      await handleRenameBrandModel(activeBrand, m, next);
+                                      setRenamingBrandModel(null);
+                                      setRenamingBrandModelDraft('');
+                                    } finally {
+                                      setSeriesModelBusy(false);
+                                    }
+                                  }}
+                                  className="inline-flex shrink-0 items-center gap-1"
+                                >
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    maxLength={80}
+                                    value={renamingBrandModelDraft}
+                                    onChange={(e) => setRenamingBrandModelDraft(e.target.value)}
+                                    className="code-ltr h-7 w-28 rounded-lg border border-[#0b63ce] bg-white px-2 text-xs text-left dark:bg-slate-900"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={seriesModelBusy || !renamingBrandModelDraft.trim()}
+                                    className="flex h-7 items-center rounded-lg bg-[#0b63ce] px-2 text-[10px] font-bold text-white disabled:opacity-50"
+                                    aria-label={t('حفظ', 'Enregistrer', 'Save')}
+                                  >
+                                    <Check className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRenamingBrandModel(null);
+                                      setRenamingBrandModelDraft('');
+                                    }}
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 dark:border-slate-700"
+                                    aria-label={t('إلغاء', 'Annuler', 'Cancel')}
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </form>
+                              );
+                            }
+                            return (
+                              <span
+                                key={m}
+                                className={`code-ltr inline-flex min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                                  isSelected
+                                    ? 'border-[#0b63ce] bg-[#0b63ce] text-white'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setModelFilter(isSelected ? 'all' : m)}
+                                  className="hover:underline"
+                                >
+                                  {m}
+                                </button>
+                                {isAdmin && isBrandModel && activeBrand && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={seriesModelBusy}
+                                      onClick={() => {
+                                        setRenamingBrandModel(m);
+                                        setRenamingBrandModelDraft(m);
+                                      }}
+                                      aria-label={t(`تعديل الموديل ${m}`, `Renommer ${m}`, `Rename ${m}`)}
+                                      className={
+                                        isSelected
+                                          ? 'text-blue-100 hover:text-white'
+                                          : 'text-slate-400 hover:text-[#0b63ce]'
+                                      }
+                                    >
+                                      <Pencil className="h-2.5 w-2.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={seriesModelBusy}
+                                      onClick={async () => {
+                                        setSeriesModelBusy(true);
+                                        try {
+                                          await handleRemoveBrandModel(activeBrand, m);
+                                        } finally {
+                                          setSeriesModelBusy(false);
+                                        }
+                                      }}
+                                      aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                                      className={
+                                        isSelected
+                                          ? 'text-blue-100 hover:text-white'
+                                          : 'text-slate-400 hover:text-red-600'
+                                      }
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </>
+                                )}
+                              </span>
+                            );
+                          })}
+                          {isAdmin && activeBrand && !showBrandModelEditor && (
+                            <button
+                              type="button"
+                              onClick={() => setShowBrandModelEditor(true)}
+                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-dashed border-[#0b63ce]/50 px-2 text-[11px] font-semibold text-[#0b63ce] hover:bg-blue-50 dark:border-blue-600 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                            >
+                              <Plus className="h-3 w-3" />
+                              {t('إضافة موديل', 'Ajouter', 'Add')}
+                            </button>
+                          )}
+                        </div>
+                        {isAdmin && activeBrand && showBrandModelEditor && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const clean = brandModelDraft.trim();
+                              if (!clean) return;
+                              setSeriesModelBusy(true);
+                              try {
+                                await handleAddBrandModel(activeBrand, clean);
+                                setBrandModelDraft('');
+                              } finally {
+                                setSeriesModelBusy(false);
+                              }
+                            }}
+                            className="flex flex-wrap items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              maxLength={240}
+                              value={brandModelDraft}
+                              onChange={(e) => setBrandModelDraft(e.target.value)}
+                              placeholder={t(
+                                'أضف موديل للماركة (افصل بفاصلة)...',
+                                'Ajouter des modèles (séparés par virgule)...',
+                                'Add brand models (comma-separated)...'
+                              )}
+                              className="code-ltr h-8 min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-left dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <button
+                              type="submit"
+                              disabled={seriesModelBusy || !brandModelDraft.trim()}
+                              className="h-8 rounded-lg bg-[#0b63ce] px-3 text-xs font-semibold text-white hover:bg-[#094fa6] disabled:opacity-50"
+                            >
+                              {t('حفظ', 'OK', 'Add')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowBrandModelEditor(false);
+                                setBrandModelDraft('');
+                              }}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                              aria-label={t('إغلاق', 'Fermer', 'Close')}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </form>
+                        )}
                       </div>
                     );
                   })()}

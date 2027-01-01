@@ -47,8 +47,10 @@ interface SeriesBrowserViewProps {
   onUpdateBrandLogo?: (brand: Brand, logoUrl: string) => Promise<void>;
   onUpdateSeriesLogo?: (brand: Brand, seriesName: string, logoUrl: string) => Promise<void>;
   onAddBrandModel?: (brand: Brand, modelInput: string) => Promise<void>;
+  onRenameBrandModel?: (brand: Brand, oldName: string, newName: string) => Promise<void>;
   onRemoveBrandModel?: (brand: Brand, modelName: string) => Promise<void>;
   onAddSeriesModel?: (brand: Brand, seriesName: string, modelInput: string) => Promise<void>;
+  onRenameSeriesModel?: (brand: Brand, seriesName: string, oldName: string, newName: string) => Promise<void>;
   onRemoveSeriesModel?: (brand: Brand, seriesName: string, modelName: string) => Promise<void>;
 }
 
@@ -72,8 +74,10 @@ export function SeriesBrowserView({
   onUpdateBrandLogo,
   onUpdateSeriesLogo,
   onAddBrandModel,
+  onRenameBrandModel,
   onRemoveBrandModel,
   onAddSeriesModel,
+  onRenameSeriesModel,
   onRemoveSeriesModel,
 }: SeriesBrowserViewProps) {
   const { lang, dir, isAr, t } = useLanguage();
@@ -96,6 +100,8 @@ export function SeriesBrowserView({
   // Inline brand models editor
   const [editingBrandModels, setEditingBrandModels] = useState(false);
   const [brandModelDraft, setBrandModelDraft] = useState('');
+  const [renamingBrandModel, setRenamingBrandModel] = useState<string | null>(null);
+  const [renamingBrandModelDraft, setRenamingBrandModelDraft] = useState('');
 
   // Inline series logo editor
   const [editingSeriesLogo, setEditingSeriesLogo] = useState<string | null>(null);
@@ -105,6 +111,8 @@ export function SeriesBrowserView({
   // Inline series models editor
   const [editingSeriesModels, setEditingSeriesModels] = useState<string | null>(null);
   const [seriesModelDraft, setSeriesModelDraft] = useState('');
+  const [renamingSeriesModel, setRenamingSeriesModel] = useState<{ series: string; model: string } | null>(null);
+  const [renamingSeriesModelDraft, setRenamingSeriesModelDraft] = useState('');
 
   // Inline series / section rename editor (works for both named series and GENERAL_SERIES_KEY)
   const [renamingSeries, setRenamingSeries] = useState<string | null>(null);
@@ -620,32 +628,98 @@ export function SeriesBrowserView({
             </form>
             {brandModels.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {brandModels.map((m) => (
-                  <span
-                    key={m}
-                    className="code-ltr inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                  >
-                    {m}
-                    {onRemoveBrandModel && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
+                {brandModels.map((m) => {
+                  const isRenamingThis = renamingBrandModel === m;
+                  if (isRenamingThis && onRenameBrandModel) {
+                    return (
+                      <form
+                        key={m}
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const next = renamingBrandModelDraft.trim();
+                          if (!next) return;
                           setBusy(true);
                           try {
-                            await onRemoveBrandModel(brand, m);
+                            await onRenameBrandModel(brand, m, next);
+                            setRenamingBrandModel(null);
+                            setRenamingBrandModelDraft('');
                           } finally {
                             setBusy(false);
                           }
                         }}
-                        aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
-                        className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                        className="inline-flex items-center gap-1"
                       >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
+                        <input
+                          type="text"
+                          autoFocus
+                          maxLength={80}
+                          value={renamingBrandModelDraft}
+                          onChange={(e) => setRenamingBrandModelDraft(e.target.value)}
+                          className="code-ltr h-7 w-32 rounded-lg border border-[#0b63ce] bg-white px-2 text-xs text-left dark:bg-slate-900"
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || !renamingBrandModelDraft.trim()}
+                          className="flex h-7 items-center rounded-lg bg-[#0b63ce] px-2 text-[10px] font-bold text-white disabled:opacity-50"
+                          aria-label={t('حفظ', 'Enregistrer', 'Save')}
+                        >
+                          <Check className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingBrandModel(null);
+                            setRenamingBrandModelDraft('');
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 dark:border-slate-700"
+                          aria-label={t('إلغاء', 'Annuler', 'Cancel')}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </form>
+                    );
+                  }
+                  return (
+                    <span
+                      key={m}
+                      className="code-ltr inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {m}
+                      {onRenameBrandModel && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setRenamingBrandModel(m);
+                            setRenamingBrandModelDraft(m);
+                          }}
+                          aria-label={t(`تعديل الموديل ${m}`, `Renommer ${m}`, `Rename ${m}`)}
+                          className="text-slate-400 hover:text-[#0b63ce] disabled:opacity-50"
+                        >
+                          <Pencil className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                      {onRemoveBrandModel && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await onRemoveBrandModel(brand, m);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                          className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -722,16 +796,104 @@ export function SeriesBrowserView({
               <span>{t('موديلات هذه الماركة:', 'Modèles de cette marque :', 'Brand models:')}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {brandModels.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => onSelectModel?.(null, m)}
-                  className="code-ltr inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-[#0b63ce]/50 hover:bg-[#eff6ff] hover:text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500/50 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
-                >
-                  {m}
-                </button>
-              ))}
+              {brandModels.map((m) => {
+                const isRenamingThis = isAdmin && renamingBrandModel === m;
+                if (isRenamingThis && onRenameBrandModel) {
+                  return (
+                    <form
+                      key={m}
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const next = renamingBrandModelDraft.trim();
+                        if (!next) return;
+                        setBusy(true);
+                        try {
+                          await onRenameBrandModel(brand, m, next);
+                          setRenamingBrandModel(null);
+                          setRenamingBrandModelDraft('');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={80}
+                        value={renamingBrandModelDraft}
+                        onChange={(e) => setRenamingBrandModelDraft(e.target.value)}
+                        className="code-ltr h-7 w-32 rounded-lg border border-[#0b63ce] bg-white px-2 text-xs text-left dark:bg-slate-900"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy || !renamingBrandModelDraft.trim()}
+                        className="flex h-7 items-center rounded-lg bg-[#0b63ce] px-2 text-[10px] font-bold text-white disabled:opacity-50"
+                        aria-label={t('حفظ', 'Enregistrer', 'Save')}
+                      >
+                        <Check className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingBrandModel(null);
+                          setRenamingBrandModelDraft('');
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 dark:border-slate-700"
+                        aria-label={t('إلغاء', 'Annuler', 'Cancel')}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </form>
+                  );
+                }
+                return (
+                  <span
+                    key={m}
+                    className="code-ltr inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-[#0b63ce]/50 hover:bg-[#eff6ff] hover:text-[#0b63ce] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500/50 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectModel?.(null, m)}
+                      className="hover:underline"
+                    >
+                      {m}
+                    </button>
+                    {isAdmin && onRenameBrandModel && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setRenamingBrandModel(m);
+                          setRenamingBrandModelDraft(m);
+                        }}
+                        aria-label={t(`تعديل الموديل ${m}`, `Renommer ${m}`, `Rename ${m}`)}
+                        className="text-slate-400 hover:text-[#0b63ce] disabled:opacity-50"
+                      >
+                        <Pencil className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                    {isAdmin && onRemoveBrandModel && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await onRemoveBrandModel(brand, m);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                        className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
             </div>
           </div>
         )}
@@ -981,33 +1143,104 @@ export function SeriesBrowserView({
                   </form>
                   {seriesModelsList.length > 0 && (
                     <div className="flex flex-wrap gap-1">
-                      {seriesModelsList.map((m) => (
-                        <span
-                          key={m}
-                          className="code-ltr inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        >
-                          {m}
-                          {onRemoveSeriesModel && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async (e) => {
+                      {seriesModelsList.map((m) => {
+                        const isRenamingThis =
+                          renamingSeriesModel?.series === s && renamingSeriesModel?.model === m;
+                        if (isRenamingThis && onRenameSeriesModel) {
+                          return (
+                            <form
+                              key={m}
+                              onSubmit={async (e) => {
+                                e.preventDefault();
                                 e.stopPropagation();
+                                const next = renamingSeriesModelDraft.trim();
+                                if (!next) return;
                                 setBusy(true);
                                 try {
-                                  await onRemoveSeriesModel(brand, s, m);
+                                  await onRenameSeriesModel(brand, s, m, next);
+                                  setRenamingSeriesModel(null);
+                                  setRenamingSeriesModelDraft('');
                                 } finally {
                                   setBusy(false);
                                 }
                               }}
-                              aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
-                              className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1"
                             >
-                              <X className="h-3 w-3" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
+                              <input
+                                type="text"
+                                autoFocus
+                                maxLength={80}
+                                value={renamingSeriesModelDraft}
+                                onChange={(e) => setRenamingSeriesModelDraft(e.target.value)}
+                                className="code-ltr h-6 w-28 rounded border border-[#0b63ce] bg-white px-1.5 text-[11px] text-left dark:bg-slate-900"
+                              />
+                              <button
+                                type="submit"
+                                disabled={busy || !renamingSeriesModelDraft.trim()}
+                                className="flex h-6 items-center rounded bg-[#0b63ce] px-1.5 text-[10px] font-bold text-white disabled:opacity-50"
+                                aria-label={t('حفظ', 'Enregistrer', 'Save')}
+                              >
+                                <Check className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setRenamingSeriesModel(null);
+                                  setRenamingSeriesModelDraft('');
+                                }}
+                                className="flex h-6 w-6 items-center justify-center rounded border border-slate-200 text-slate-500 dark:border-slate-700"
+                                aria-label={t('إلغاء', 'Annuler', 'Cancel')}
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </form>
+                          );
+                        }
+                        return (
+                          <span
+                            key={m}
+                            className="code-ltr inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            {m}
+                            {onRenameSeriesModel && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setRenamingSeriesModel({ series: s, model: m });
+                                  setRenamingSeriesModelDraft(m);
+                                }}
+                                aria-label={t(`تعديل الموديل ${m}`, `Renommer ${m}`, `Rename ${m}`)}
+                                className="text-slate-400 hover:text-[#0b63ce] disabled:opacity-50"
+                              >
+                                <Pencil className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                            {onRemoveSeriesModel && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  setBusy(true);
+                                  try {
+                                    await onRemoveSeriesModel(brand, s, m);
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                                aria-label={t(`حذف الموديل ${m}`, `Retirer ${m}`, `Remove ${m}`)}
+                                className="text-slate-400 hover:text-red-600 disabled:opacity-50"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
